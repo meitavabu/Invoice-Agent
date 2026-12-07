@@ -1,0 +1,355 @@
+[
+  {
+    "operation": "Tools.match_invoice",
+    "input": {
+      "inv_id": "INV-2"
+    },
+    "output": {
+      "ok": true,
+      "data": {
+        "inv_id": "INV-2",
+        "status": "blocked",
+        "gaps": [
+          {
+            "kind": "quantity_excess",
+            "field": "qty_billed",
+            "expected": 80,
+            "actual": 100,
+            "unit": "items",
+            "sources": [
+              {
+                "doc_type": "invoice",
+                "doc_id": "INV-2"
+              },
+              {
+                "doc_type": "gr",
+                "doc_id": "GR-2"
+              }
+            ]
+          }
+        ],
+        "documents": [
+          {
+            "doc_type": "invoice",
+            "doc_id": "INV-2"
+          },
+          {
+            "doc_type": "po",
+            "doc_id": "PO-2"
+          },
+          {
+            "doc_type": "gr",
+            "doc_id": "GR-2"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "operation": "App.chat",
+    "input": {
+      "session_id": "session-1",
+      "request_id": "request-1",
+      "model_id": "demo-model-a",
+      "message": "בדוק את INV-2",
+      "selected_inv_id": "INV-2"
+    },
+    "output": {
+      "ok": true,
+      "data": {
+        "state": "answered",
+        "text": "חויבו 100 יחידות והתקבלו 80.",
+        "rows": [],
+        "matches": [
+          {
+            "inv_id": "INV-2",
+            "status": "blocked",
+            "gaps": [
+              {
+                "kind": "quantity_excess",
+                "field": "qty_billed",
+                "expected": 80,
+                "actual": 100,
+                "unit": "items",
+                "sources": [
+                  {
+                    "doc_type": "invoice",
+                    "doc_id": "INV-2"
+                  },
+                  {
+                    "doc_type": "gr",
+                    "doc_id": "GR-2"
+                  }
+                ]
+              }
+            ],
+            "documents": [
+              {
+                "doc_type": "invoice",
+                "doc_id": "INV-2"
+              },
+              {
+                "doc_type": "po",
+                "doc_id": "PO-2"
+              },
+              {
+                "doc_type": "gr",
+                "doc_id": "GR-2"
+              }
+            ]
+          }
+        ],
+        "documents": [
+          {
+            "po_id": "PO-2",
+            "item": "SKU-A",
+            "doc_type": "invoice",
+            "inv_id": "INV-2",
+            "supplier": "Delta",
+            "inv_date": "2026-12-01",
+            "qty_billed": 100,
+            "unit_price_minor": 1000
+          },
+          {
+            "po_id": "PO-2",
+            "item": "SKU-A",
+            "doc_type": "po",
+            "supplier": "Delta",
+            "po_date": "2026-11-20",
+            "qty_ordered": 100,
+            "unit_price_minor": 1000
+          },
+          {
+            "po_id": "PO-2",
+            "item": "SKU-A",
+            "doc_type": "gr",
+            "gr_id": "GR-2",
+            "gr_date": "2026-11-30",
+            "qty_received": 80
+          }
+        ],
+        "trace": [
+          {
+            "tool": "match_invoice",
+            "args": {
+              "inv_id": "INV-2"
+            },
+            "result": {
+              "ok": true,
+              "data": {
+                "inv_id": "INV-2",
+                "status": "blocked",
+                "gaps": [
+                  {
+                    "kind": "quantity_excess",
+                    "field": "qty_billed",
+                    "expected": 80,
+                    "actual": 100,
+                    "unit": "items",
+                    "sources": [
+                      {
+                        "doc_type": "invoice",
+                        "doc_id": "INV-2"
+                      },
+                      {
+                        "doc_type": "gr",
+                        "doc_id": "GR-2"
+                      }
+                    ]
+                  }
+                ],
+                "documents": [
+                  {
+                    "doc_type": "invoice",
+                    "doc_id": "INV-2"
+                  },
+                  {
+                    "doc_type": "po",
+                    "doc_id": "PO-2"
+                  },
+                  {
+                    "doc_type": "gr",
+                    "doc_id": "GR-2"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "tool": "get_document",
+            "args": {
+              "doc_type": "invoice",
+              "doc_id": "INV-2"
+            },
+            "result": {
+              "ok": true,
+              "data": {
+                "po_id": "PO-2",
+                "item": "SKU-A",
+                "doc_type": "invoice",
+                "inv_id": "INV-2",
+                "supplier": "Delta",
+                "inv_date": "2026-12-01",
+                "qty_billed": 100,
+                "unit_price_minor": 1000
+              }
+            }
+          },
+          {
+            "tool": "get_document",
+            "args": {
+              "doc_type": "po",
+              "doc_id": "PO-2"
+            },
+            "result": {
+              "ok": true,
+              "data": {
+                "po_id": "PO-2",
+                "item": "SKU-A",
+                "doc_type": "po",
+                "supplier": "Delta",
+                "po_date": "2026-11-20",
+                "qty_ordered": 100,
+                "unit_price_minor": 1000
+              }
+            }
+          },
+          {
+            "tool": "get_document",
+            "args": {
+              "doc_type": "gr",
+              "doc_id": "GR-2"
+            },
+            "result": {
+              "ok": true,
+              "data": {
+                "po_id": "PO-2",
+                "item": "SKU-A",
+                "doc_type": "gr",
+                "gr_id": "GR-2",
+                "gr_date": "2026-11-30",
+                "qty_received": 80
+              }
+            }
+          }
+        ],
+        "model_requests": 3,
+        "pending": null
+      }
+    }
+  },
+  {
+    "operation": "Tools.get_document",
+    "input": {
+      "doc_type": "invoice",
+      "doc_id": "INV-2"
+    },
+    "output": {
+      "ok": true,
+      "data": {
+        "po_id": "PO-2",
+        "item": "SKU-A",
+        "doc_type": "invoice",
+        "inv_id": "INV-2",
+        "supplier": "Delta",
+        "inv_date": "2026-12-01",
+        "qty_billed": 100,
+        "unit_price_minor": 1000
+      }
+    }
+  },
+  {
+    "operation": "App.get_document",
+    "input": {
+      "doc_type": "invoice",
+      "doc_id": "INV-2"
+    },
+    "output": {
+      "ok": true,
+      "data": {
+        "po_id": "PO-2",
+        "item": "SKU-A",
+        "doc_type": "invoice",
+        "inv_id": "INV-2",
+        "supplier": "Delta",
+        "inv_date": "2026-12-01",
+        "qty_billed": 100,
+        "unit_price_minor": 1000
+      }
+    }
+  },
+  {
+    "operation": "Tools.get_document",
+    "input": {
+      "doc_type": "po",
+      "doc_id": "PO-2"
+    },
+    "output": {
+      "ok": true,
+      "data": {
+        "po_id": "PO-2",
+        "item": "SKU-A",
+        "doc_type": "po",
+        "supplier": "Delta",
+        "po_date": "2026-11-20",
+        "qty_ordered": 100,
+        "unit_price_minor": 1000
+      }
+    }
+  },
+  {
+    "operation": "App.get_document",
+    "input": {
+      "doc_type": "po",
+      "doc_id": "PO-2"
+    },
+    "output": {
+      "ok": true,
+      "data": {
+        "po_id": "PO-2",
+        "item": "SKU-A",
+        "doc_type": "po",
+        "supplier": "Delta",
+        "po_date": "2026-11-20",
+        "qty_ordered": 100,
+        "unit_price_minor": 1000
+      }
+    }
+  },
+  {
+    "operation": "Tools.get_document",
+    "input": {
+      "doc_type": "gr",
+      "doc_id": "GR-2"
+    },
+    "output": {
+      "ok": true,
+      "data": {
+        "po_id": "PO-2",
+        "item": "SKU-A",
+        "doc_type": "gr",
+        "gr_id": "GR-2",
+        "gr_date": "2026-11-30",
+        "qty_received": 80
+      }
+    }
+  },
+  {
+    "operation": "App.get_document",
+    "input": {
+      "doc_type": "gr",
+      "doc_id": "GR-2"
+    },
+    "output": {
+      "ok": true,
+      "data": {
+        "po_id": "PO-2",
+        "item": "SKU-A",
+        "doc_type": "gr",
+        "gr_id": "GR-2",
+        "gr_date": "2026-11-30",
+        "qty_received": 80
+      }
+    }
+  }
+]

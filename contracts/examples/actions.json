@@ -1,0 +1,207 @@
+[
+  {
+    "operation": "App.propose",
+    "input": {
+      "session_id": "session-1",
+      "request_id": "request-1",
+      "draft": {
+        "inv_id": "INV-2",
+        "decision": "hold",
+        "reason": "חויבו 100 והתקבלו 80"
+      }
+    },
+    "output": {
+      "ok": true,
+      "data": {
+        "inv_id": "INV-2",
+        "decision": "hold",
+        "reason": "חויבו 100 והתקבלו 80",
+        "action_id": "act-1"
+      }
+    }
+  },
+  {
+    "operation": "App.chat",
+    "input": {
+      "session_id": "session-1",
+      "request_id": "request-1",
+      "model_id": "demo-model-a",
+      "message": "השהה את החשבונית",
+      "selected_inv_id": "INV-2"
+    },
+    "output": {
+      "ok": true,
+      "data": {
+        "state": "awaiting_confirmation",
+        "text": "לאשר השהיה?",
+        "rows": [],
+        "matches": [],
+        "documents": [],
+        "trace": [],
+        "model_requests": 1,
+        "pending": {
+          "inv_id": "INV-2",
+          "decision": "hold",
+          "reason": "חויבו 100 והתקבלו 80",
+          "action_id": "act-1"
+        }
+      }
+    }
+  },
+  {
+    "operation": "App.resolve",
+    "input": {
+      "session_id": "session-1",
+      "request_id": "confirm-1",
+      "action_id": "act-1",
+      "choice": "confirm"
+    },
+    "output": {
+      "ok": true,
+      "data": {
+        "state": "recorded",
+        "call": {
+          "tool": "record_decision",
+          "args": {
+            "inv_id": "INV-2",
+            "decision": "hold",
+            "reason": "חויבו 100 והתקבלו 80",
+            "action_id": "act-1"
+          },
+          "result": {
+            "ok": true,
+            "data": {
+              "inv_id": "INV-2",
+              "decision": "hold",
+              "reason": "חויבו 100 והתקבלו 80",
+              "action_id": "act-1",
+              "decision_id": "DEC-1",
+              "recorded_at": "2027-01-01T12:00:00Z"
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "operation": "Tools.record_decision",
+    "input": {
+      "inv_id": "INV-2",
+      "decision": "hold",
+      "reason": "חויבו 100 והתקבלו 80",
+      "action_id": "act-1"
+    },
+    "output": {
+      "ok": true,
+      "data": {
+        "inv_id": "INV-2",
+        "decision": "hold",
+        "reason": "חויבו 100 והתקבלו 80",
+        "action_id": "act-1",
+        "decision_id": "DEC-1",
+        "recorded_at": "2027-01-01T12:00:00Z"
+      }
+    }
+  },
+  {
+    "operation": "App.list_decisions",
+    "input": {
+      "session_id": "session-1"
+    },
+    "output": {
+      "ok": true,
+      "data": [
+        {
+          "inv_id": "INV-2",
+          "decision": "hold",
+          "reason": "חויבו 100 והתקבלו 80",
+          "action_id": "act-1",
+          "decision_id": "DEC-1",
+          "recorded_at": "2027-01-01T12:00:00Z"
+        }
+      ]
+    }
+  },
+  {
+    "operation": "App.resolve",
+    "input": {
+      "session_id": "session-1",
+      "request_id": "cancel-1",
+      "action_id": "act-1",
+      "choice": "cancel"
+    },
+    "output": {
+      "ok": true,
+      "data": {
+        "state": "cancelled",
+        "call": null
+      }
+    }
+  },
+  {
+    "operation": "App.chat",
+    "input": {
+      "session_id": "session-1",
+      "request_id": "request-1",
+      "model_id": "demo-model-a",
+      "message": "בדוק את INV-2",
+      "selected_inv_id": "INV-2"
+    },
+    "output": {
+      "ok": false,
+      "error": {
+        "code": "rate_limited",
+        "message": "מכסת הבקשות הושגה",
+        "retryable": true
+      },
+      "trace": [],
+      "model_requests": 1
+    }
+  },
+  {
+    "operation": "App.chat",
+    "input": {
+      "session_id": "session-1",
+      "request_id": "request-1",
+      "model_id": "demo-model-a",
+      "message": "בדוק אותה",
+      "selected_inv_id": null
+    },
+    "output": {
+      "ok": true,
+      "data": {
+        "state": "clarify",
+        "text": "איזו חשבונית לבדוק?",
+        "rows": [],
+        "matches": [],
+        "documents": [],
+        "trace": [],
+        "model_requests": 1,
+        "pending": null
+      }
+    }
+  },
+  {
+    "operation": "App.chat",
+    "input": {
+      "session_id": "session-1",
+      "request_id": "request-1",
+      "model_id": "demo-model-a",
+      "message": "למה הספק העלה מחיר?",
+      "selected_inv_id": "INV-2"
+    },
+    "output": {
+      "ok": true,
+      "data": {
+        "state": "no_answer",
+        "text": "הסיבה אינה מופיעה במסמכים.",
+        "rows": [],
+        "matches": [],
+        "documents": [],
+        "trace": [],
+        "model_requests": 1,
+        "pending": null
+      }
+    }
+  }
+]

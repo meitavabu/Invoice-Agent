@@ -1,0 +1,53 @@
+[
+  {
+    "operation": "App.resolve",
+    "input": {
+      "session_id": "session-1",
+      "request_id": "request-1",
+      "action_id": "act-1",
+      "choice": "confirm",
+      "decision": "approve"
+    },
+    "invalid": "input"
+  },
+  {
+    "operation": "App.chat",
+    "output": {
+      "ok": true,
+      "data": {
+        "state": "answered",
+        "text": "test",
+        "rows": [],
+        "matches": [],
+        "documents": [],
+        "trace": [],
+        "model_requests": 1,
+        "pending": {
+          "inv_id": "INV-2",
+          "decision": "hold",
+          "reason": "חויבו 100 והתקבלו 80",
+          "action_id": "act-1"
+        }
+      }
+    },
+    "invalid": "output"
+  },
+  {
+    "operation": "Tools.match_invoice",
+    "output": {
+      "ok": true,
+      "data": {
+        "inv_id": "INV-1",
+        "status": "blocked",
+        "documents": [
+          {
+            "doc_type": "invoice",
+            "doc_id": "INV-1"
+          }
+        ],
+        "gaps": []
+      }
+    },
+    "invalid": "output"
+  }
+]

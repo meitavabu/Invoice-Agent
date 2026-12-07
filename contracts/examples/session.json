@@ -1,0 +1,42 @@
+[
+  {
+    "operation": "App.new_session",
+    "input": {},
+    "output": {
+      "ok": true,
+      "data": {
+        "session_id": "session-1"
+      }
+    }
+  },
+  {
+    "operation": "App.reset_session",
+    "input": {
+      "session_id": "session-1",
+      "request_id": "reset-1"
+    },
+    "output": {
+      "ok": true,
+      "data": {
+        "session_id": "session-2"
+      }
+    }
+  },
+  {
+    "operation": "App.list_models",
+    "input": {},
+    "output": {
+      "ok": true,
+      "data": [
+        {
+          "model_id": "demo-model-a",
+          "label": "demo-model-a"
+        },
+        {
+          "model_id": "demo-model-b",
+          "label": "demo-model-b"
+        }
+      ]
+    }
+  }
+]

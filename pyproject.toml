@@ -1,0 +1,9 @@
+[project]
+name = "invoice-agent"
+version = "0.1.0"
+description = "Three-way invoice matching assistant for accounts payable"
+requires-python = ">=3.13,<3.14"
+dependencies = ["pydantic==2.13.4", "pydantic-settings==2.15.0", "httpx==0.28.1"]
+
+[tool.uv]
+package = false

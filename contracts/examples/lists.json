@@ -1,0 +1,48 @@
+[
+  {
+    "operation": "Tools.list_invoices",
+    "input": {
+      "status": "blocked"
+    },
+    "output": {
+      "ok": true,
+      "data": [
+        {
+          "inv_id": "INV-2",
+          "supplier": "Delta",
+          "inv_date": "2026-12-01",
+          "status": "blocked"
+        },
+        {
+          "inv_id": "INV-3",
+          "supplier": "Delta",
+          "inv_date": "2026-12-01",
+          "status": "blocked"
+        }
+      ]
+    }
+  },
+  {
+    "operation": "App.list_invoices",
+    "input": {
+      "status": "blocked"
+    },
+    "output": {
+      "ok": true,
+      "data": [
+        {
+          "inv_id": "INV-2",
+          "supplier": "Delta",
+          "inv_date": "2026-12-01",
+          "status": "blocked"
+        },
+        {
+          "inv_id": "INV-3",
+          "supplier": "Delta",
+          "inv_date": "2026-12-01",
+          "status": "blocked"
+        }
+      ]
+    }
+  }
+]

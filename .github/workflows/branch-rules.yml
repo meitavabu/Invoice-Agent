@@ -1,0 +1,23 @@
+name: Branch naming check
+on:
+  push:
+    branches-ignore:
+      - main
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  check-branch-name:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate branch name
+        env:
+          BRANCH_NAME: ${{ github.event_name == 'pull_request' && github.head_ref || github.ref_name }}
+        run: |
+          REGEX='^(feat/|fix/)?epic-[0-9]-task-[0-9]{1,2}-[a-z0-9]+(-[a-z0-9]+)*$'
+          if [[ ! "$BRANCH_NAME" =~ $REGEX ]]; then
+            echo "::error::Branch '$BRANCH_NAME' does not match required template: (feat/|fix/)?epic-{1-digit}-task-{1-2-digits}-{kebab-case-description}"
+            exit 1
+          fi
+          echo "Branch name '$BRANCH_NAME' is valid."

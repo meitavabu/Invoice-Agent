@@ -7,11 +7,14 @@
 מתוך תיקיית השורש, עם uv מותקן וגישה למאגר החבילות:
 
 ```sh
+git config core.hooksPath .githooks
 uv python install 3.13
 uv sync
 uv run python -m contracts.verify
 uv run python -m unittest discover -s tests
 ```
+
+הפקודה `git config core.hooksPath .githooks` מפעילה את בדיקת שמות הענפים ומונעת דחיפה ישירה אל `main`.
 
 אם Python 3.13 כבר זמין, אפשר להתחיל ישירות ב־uv sync. קובץ הנעילה הראשון ייווצר ב־sync. מי שמבצע את האתחול שומר את uv.lock ב־Git. לאחר מכן בהתקנה וב־CI משתמשים ב־uv sync --locked. כדי להוסיף תלות משתמשים ב־uv add. תלויות ההגדרות ומתאם Groq כלולות בפרויקט.
 

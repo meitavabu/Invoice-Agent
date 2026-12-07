@@ -63,7 +63,7 @@ def _validate(schema: Any, raw: Any) -> tuple[Any | None, Fault | None]:
     try:
         return adapter.validate_python(raw), None
     except ValidationError:
-        return None, Fault(code="invalid_input", message="קלט לא תקין.", retryable=False)
+        return None, Fault(code="invalid_input", message="Invalid input.", retryable=False)
 
 
 def _fault_result(fault: Fault) -> Failed:
@@ -168,7 +168,7 @@ class FixtureTools:
         if doc is None:
             return _fault_result(Fault(
                 code="not_found",
-                message=f"מסמך {validated.doc_type}:{validated.doc_id} לא נמצא.",
+                message=f"Document {validated.doc_type}:{validated.doc_id} was not found.",
                 retryable=False,
             ))
         return Success[Document](ok=True, data=doc.model_copy(deep=True))
@@ -181,7 +181,7 @@ class FixtureTools:
         if match is None:
             return _fault_result(Fault(
                 code="not_found",
-                message=f"חשבונית '{validated.inv_id}' לא נמצאה.",
+                message=f"Invoice '{validated.inv_id}' was not found.",
                 retryable=False,
             ))
         return Success[Match](ok=True, data=match.model_copy(deep=True))
@@ -213,6 +213,7 @@ class FixtureChatHandler:
     def __init__(self, examples_dir: Path = EXAMPLES_DIR) -> None:
         self._exact_examples: dict[tuple[str, str | None], TurnResult] = {}
         self._message_examples: dict[str, TurnResult] = {}
+        self._clarify_messages: set[str] = {"check it"}
         turn_result_adapter = TypeAdapter(TurnResult)
         for path in sorted(examples_dir.glob("*.json")):
             for item in json.loads(path.read_text(encoding="utf-8")):
@@ -225,6 +226,8 @@ class FixtureChatHandler:
                 parsed = turn_result_adapter.validate_json(json.dumps(output))
                 self._exact_examples[(inp["message"], inp.get("selected_inv_id"))] = parsed
                 self._message_examples.setdefault(inp["message"], parsed)
+                if parsed.ok and parsed.data.state == "clarify":
+                    self._clarify_messages.add(inp["message"].strip())
 
     def __call__(
         self,
@@ -236,7 +239,7 @@ class FixtureChatHandler:
     ) -> TurnResult:
         del settings  # Offline fixture mode does not call a remote model provider.
         msg = turn.message.strip()
-        if msg == "בדוק אותה" and turn.selected_inv_id is None and active_inv_id is not None:
+        if msg in self._clarify_messages and turn.selected_inv_id is None and active_inv_id is not None:
             return self._answer_invoice(active_inv_id, tools)
 
         exact = self._exact_examples.get((turn.message, turn.selected_inv_id))
@@ -255,7 +258,7 @@ class FixtureChatHandler:
             ok=True,
             data=Answer(
                 state="clarify",
-                text="איזו חשבונית לבדוק?",
+                text="Which invoice should be checked?",
                 rows=[],
                 matches=[],
                 documents=[],
@@ -281,9 +284,9 @@ class FixtureChatHandler:
 
         match_data = match_res.data
         text = (
-            f"חשבונית {inv_id} תואמת."
+            f"Invoice {inv_id} is matched."
             if match_data.status == "matched"
-            else f"חשבונית {inv_id} חסומה עם {len(match_data.gaps)} פערים."
+            else f"Invoice {inv_id} is blocked with {len(match_data.gaps)} gap(s)."
         )
         return Success[Answer](
             ok=True,
@@ -361,7 +364,7 @@ class AppService:
             return None, None
         if cached.fingerprint == fingerprint:
             return cached.result, None
-        return None, Fault(code="conflict", message="מזהה הבקשה כבר שימש לבקשה אחרת.", retryable=False)
+        return None, Fault(code="conflict", message="Request ID was already used for different content.", retryable=False)
 
     def _begin_command(
         self,
@@ -373,7 +376,7 @@ class AppService:
         if session is None:
             return None, None, Fault(
                 code="not_found",
-                message=f"שיחה '{session_id}' לא נמצאה.",
+                message=f"Session '{session_id}' was not found.",
                 retryable=False,
             )
         cached_result, conflict_fault = self._check_idempotency(session, request_id, fingerprint)
@@ -424,7 +427,7 @@ class AppService:
                     fingerprint,
                     _fault_result(Fault(
                         code="not_found",
-                        message=f"שיחה '{validated.session_id}' אינה פעילה.",
+                        message=f"Session '{validated.session_id}' is no longer active.",
                         retryable=False,
                     )),
                 )
@@ -471,7 +474,7 @@ class AppService:
             if session is None or not session.active:
                 return _fault_result(Fault(
                     code="not_found",
-                    message=f"שיחה '{validated.session_id}' לא נמצאה או שאינה פעילה.",
+                    message=f"Session '{validated.session_id}' was not found or is inactive.",
                     retryable=False,
                 ))
             return Success[list[Recorded]](
@@ -501,7 +504,7 @@ class AppService:
                     fingerprint,
                     _turn_failure(Fault(
                         code="not_found",
-                        message=f"שיחה '{validated.session_id}' אינה פעילה.",
+                        message=f"Session '{validated.session_id}' is no longer active.",
                         retryable=False,
                     )),
                 )
@@ -512,7 +515,7 @@ class AppService:
                     fingerprint,
                     _turn_failure(Fault(
                         code="invalid_input",
-                        message="המודל המבוקש אינו מוגדר.",
+                        message="Requested model is not configured.",
                         retryable=False,
                     )),
                 )
@@ -532,7 +535,7 @@ class AppService:
             if not session.active:
                 return _turn_failure(Fault(
                     code="not_found",
-                    message=f"שיחה '{validated.session_id}' אינה פעילה.",
+                    message=f"Session '{validated.session_id}' is no longer active.",
                     retryable=False,
                 ))
 
@@ -583,7 +586,7 @@ class AppService:
                     fingerprint,
                     _fault_result(Fault(
                         code="not_found",
-                        message=f"שיחה '{validated.session_id}' אינה פעילה.",
+                        message=f"Session '{validated.session_id}' is no longer active.",
                         retryable=False,
                     )),
                 )
@@ -619,7 +622,7 @@ class AppService:
                     fingerprint,
                     _fault_result(Fault(
                         code="stale_action",
-                        message="הפעולה המבוקשת אינה תקפה עוד.",
+                        message="Requested action is no longer valid.",
                         retryable=False,
                     )),
                 )
@@ -634,7 +637,7 @@ class AppService:
                     fingerprint,
                     _fault_result(Fault(
                         code="conflict",
-                        message="לא ניתן לשנות הכרעה שכבר הושלמה.",
+                        message="Cannot reverse an already completed resolution.",
                         retryable=False,
                     )),
                 )

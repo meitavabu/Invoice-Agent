@@ -52,7 +52,7 @@ class _CountingTools(FixtureTools):
             self.fail_next_record = False
             return Failed(
                 ok=False,
-                error=Fault(code="tool_failed", message="כשל מדומה בכתיבה", retryable=True),
+                error=Fault(code="tool_failed", message="Simulated write failure", retryable=True),
             )
         return super().record_decision(args)
 
@@ -112,12 +112,12 @@ class SessionServiceTests(unittest.TestCase):
 
         def recording_handler(turn, history, tools, settings, active_inv_id):
             seen_histories.append((turn.session_id, history))
-            if turn.message == "בדוק אותה" and active_inv_id is None:
+            if turn.message == "check it" and active_inv_id is None:
                 return Success[Answer](
                     ok=True,
                     data=Answer(
                         state="clarify",
-                        text="איזו חשבונית לבדוק?",
+                        text="Which invoice should be checked?",
                         rows=[],
                         matches=[],
                         documents=[],
@@ -131,7 +131,7 @@ class SessionServiceTests(unittest.TestCase):
                 ok=True,
                 data=Answer(
                     state="answered",
-                    text=f"נבדקה {inv_id}",
+                    text=f"Checked {inv_id}",
                     rows=[],
                     matches=[],
                     documents=[],
@@ -151,7 +151,7 @@ class SessionServiceTests(unittest.TestCase):
             session_id=s1,
             request_id="r1",
             model_id=model_id,
-            message="בדוק את INV-2",
+            message="Check INV-2",
             selected_inv_id="INV-2",
         ))
         self.assertTrue(t1.ok)
@@ -159,7 +159,7 @@ class SessionServiceTests(unittest.TestCase):
         p1 = app.propose(Propose(
             session_id=s1,
             request_id="p1",
-            draft=Draft(inv_id="INV-2", decision="hold", reason="חויבו 100 והתקבלו 80"),
+            draft=Draft(inv_id="INV-2", decision="hold", reason="Billed 100 vs received 80"),
         ))
         self.assertTrue(p1.ok)
         c1 = app.resolve(Resolve(
@@ -182,7 +182,7 @@ class SessionServiceTests(unittest.TestCase):
             session_id=s2,
             request_id="r1",
             model_id=model_id,
-            message="בדוק אותה",
+            message="check it",
             selected_inv_id=None,
         ))
         self.assertTrue(t2.ok)
@@ -194,12 +194,12 @@ class SessionServiceTests(unittest.TestCase):
             session_id=s1,
             request_id="r2",
             model_id=model_id,
-            message="בדוק אותה",
+            message="check it",
             selected_inv_id=None,
         ))
         self.assertTrue(t1_followup.ok)
         self.assertEqual("answered", t1_followup.data.state)
-        self.assertEqual("נבדקה INV-2", t1_followup.data.text)
+        self.assertEqual("Checked INV-2", t1_followup.data.text)
         self.assertEqual(2, len(seen_histories[-1][1]))
 
     def test_reset_session_invalidates_old_session_and_pending_with_idempotent_replay(self):
@@ -211,13 +211,13 @@ class SessionServiceTests(unittest.TestCase):
             session_id=s1,
             request_id="chat-1",
             model_id=model_id,
-            message="בדוק את INV-2",
+            message="Check INV-2",
             selected_inv_id="INV-2",
         ))
         pending = app.propose(Propose(
             session_id=s1,
             request_id="prop-1",
-            draft=Draft(inv_id="INV-2", decision="hold", reason="פער כמות"),
+            draft=Draft(inv_id="INV-2", decision="hold", reason="Quantity discrepancy"),
         ))
         self.assertTrue(pending.ok)
         old_action_id = pending.data.action_id
@@ -236,7 +236,7 @@ class SessionServiceTests(unittest.TestCase):
         conflict = app.propose(Propose(
             session_id=s1,
             request_id="reset-1",
-            draft=Draft(inv_id="INV-2", decision="hold", reason="פער כמות"),
+            draft=Draft(inv_id="INV-2", decision="hold", reason="Quantity discrepancy"),
         ))
         self.assertFalse(conflict.ok)
         self.assertEqual("conflict", conflict.error.code)
@@ -250,7 +250,7 @@ class SessionServiceTests(unittest.TestCase):
             session_id=s1,
             request_id="chat-after-reset",
             model_id=model_id,
-            message="בדוק את INV-2",
+            message="Check INV-2",
             selected_inv_id="INV-2",
         ))
         self.assertIsInstance(old_chat, TurnFailure)
@@ -274,7 +274,7 @@ class SessionServiceTests(unittest.TestCase):
             session_id=s2,
             request_id="chat-new-1",
             model_id=model_id,
-            message="בדוק אותה",
+            message="check it",
             selected_inv_id=None,
         ))
         self.assertTrue(clarify.ok)
@@ -289,7 +289,7 @@ class SessionServiceTests(unittest.TestCase):
         p1 = app.propose(Propose(
             session_id=s1,
             request_id="p1",
-            draft=Draft(inv_id="INV-2", decision="hold", reason="חויבו 100 והתקבלו 80"),
+            draft=Draft(inv_id="INV-2", decision="hold", reason="Billed 100 vs received 80"),
         ))
         self.assertTrue(p1.ok)
         self.assertEqual([], app.list_decisions(Session(session_id=s1)).data)
@@ -349,7 +349,7 @@ class SessionServiceTests(unittest.TestCase):
         p2 = app.propose(Propose(
             session_id=s2,
             request_id="p2",
-            draft=Draft(inv_id="INV-3", decision="reject", reason="פער מחיר וכמות"),
+            draft=Draft(inv_id="INV-3", decision="reject", reason="Price and quantity discrepancy"),
         ))
         self.assertTrue(p2.ok)
         cancelled = app.resolve(Resolve(
@@ -398,7 +398,7 @@ class SessionServiceTests(unittest.TestCase):
             session_id=s1,
             request_id="bad-model-1",
             model_id="unknown-model",
-            message="בדוק את INV-2",
+            message="Check INV-2",
             selected_inv_id="INV-2",
         ))
         self.assertIsInstance(bad_model, TurnFailure)

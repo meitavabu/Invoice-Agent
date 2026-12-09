@@ -1,3 +1,4 @@
+import io
 import json
 import os
 import unittest
@@ -7,9 +8,11 @@ from unittest.mock import patch
 import httpx
 from pydantic import ValidationError
 
+from agent import check_models
 from agent.check_models import TOOL
-from agent.models import ProviderError, complete, list_models
+from agent.models import ProviderError, complete, list_models, probe_models
 from agent.settings import Settings
+from contracts.contract import InvoiceKey, ModelOption
 
 
 class ModelTests(unittest.TestCase):
@@ -56,3 +59,109 @@ class ModelTests(unittest.TestCase):
                     complete(settings, [], [], client=client)
                 self.assertEqual(raised.exception.fault.code, code)
                 self.assertNotIn("private response body", str(raised.exception))
+
+    def test_list_models_matches_contract_and_env_overrides(self):
+        with patch.dict(os.environ, {
+            "PRIMARY_MODEL": "vendor/primary-1",
+            "COMPARISON_MODEL": "vendor/compare-2",
+        }, clear=True):
+            settings = Settings(_env_file=None)
+            result = list_models(settings)
+            self.assertTrue(result.ok)
+            self.assertEqual(
+                result.data,
+                [
+                    ModelOption(model_id="vendor/primary-1", label="primary-1"),
+                    ModelOption(model_id="vendor/compare-2", label="compare-2"),
+                ],
+            )
+
+    def test_invalid_model_id_rejected(self):
+        settings = Settings(_env_file=None, groq_api_key="fixture-key")
+        with self.assertRaises(ProviderError) as raised:
+            complete(settings, [], [], model_id="unknown/model")
+        self.assertEqual(raised.exception.fault.code, "invalid_input")
+        self.assertFalse(raised.exception.fault.retryable)
+
+    def test_probe_models_same_code_switches_model_id(self):
+        settings = Settings(_env_file=None, groq_api_key="fixture-key")
+        messages = [{"role": "user", "content": "Check invoice INV-2 using match_invoice."}]
+        seen_models: list[str] = []
+
+        def reply(req: httpx.Request) -> httpx.Response:
+            payload = json.loads(req.content)
+            seen_models.append(payload["model"])
+            self.assertEqual(payload["messages"], messages)
+            self.assertEqual(payload["tools"], [TOOL])
+            return httpx.Response(200, json={"choices": [{"message": {
+                "role": "assistant",
+                "content": None,
+                "tool_calls": [{
+                    "id": f"call-{len(seen_models)}",
+                    "type": "function",
+                    "function": {"name": "match_invoice", "arguments": '{"inv_id":"INV-2"}'},
+                }],
+            }}]})
+
+        def is_inv2_call(message) -> bool:
+            calls = message.tool_calls
+            return (
+                len(calls) == 1
+                and calls[0].function.name == "match_invoice"
+                and InvoiceKey.model_validate_json(calls[0].function.arguments).inv_id == "INV-2"
+            )
+
+        with httpx.Client(transport=httpx.MockTransport(reply)) as client:
+            results = probe_models(settings, messages, [TOOL], is_inv2_call, client=client)
+
+        self.assertEqual(seen_models, [settings.primary_model, settings.comparison_model])
+        self.assertEqual([r.model_id for r in results], [settings.primary_model, settings.comparison_model])
+        self.assertTrue(all(r.passed and r.successes == 1 and r.attempts == 1 and r.error is None for r in results))
+
+    def test_probe_models_records_partial_failure(self):
+        settings = Settings(_env_file=None, groq_api_key="fixture-key")
+        messages = [{"role": "user", "content": "Check invoice INV-2 using match_invoice."}]
+
+        def reply(req: httpx.Request) -> httpx.Response:
+            payload = json.loads(req.content)
+            if payload["model"] == settings.primary_model:
+                return httpx.Response(200, json={"choices": [{"message": {
+                    "role": "assistant",
+                    "content": None,
+                    "tool_calls": [{
+                        "id": "call-1",
+                        "type": "function",
+                        "function": {"name": "match_invoice", "arguments": '{"inv_id":"INV-2"}'},
+                    }],
+                }}]})
+            return httpx.Response(429, text="private rate limit body")
+
+        with httpx.Client(transport=httpx.MockTransport(reply)) as client:
+            results = probe_models(
+                settings,
+                messages,
+                [TOOL],
+                check_models._matches_inv2,
+                client=client,
+            )
+
+        self.assertEqual(len(results), 2)
+        primary, comparison = results
+        self.assertTrue(primary.passed)
+        self.assertEqual((primary.successes, primary.attempts), (1, 1))
+        self.assertIsNone(primary.error)
+        self.assertFalse(comparison.passed)
+        self.assertEqual((comparison.successes, comparison.attempts), (0, 1))
+        self.assertIsNotNone(comparison.error)
+        self.assertNotIn("private rate limit body", comparison.error)
+
+    def test_check_models_main_missing_key_returns_2(self):
+        stderr = io.StringIO()
+        with (
+            patch.dict(os.environ, {}, clear=True),
+            patch("agent.check_models.Settings", return_value=Settings(_env_file=None)),
+            patch("sys.stderr", stderr),
+        ):
+            exit_code = check_models.main()
+        self.assertEqual(exit_code, 2)
+        self.assertIn("GROQ_API_KEY", stderr.getvalue())

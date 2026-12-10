@@ -3,7 +3,8 @@ from __future__ import annotations
 
 import streamlit as st
 
-from contracts.contract import App, Filters, Row
+from contracts.contract import Answer, App, Filters, Row
+from ui.evidence import render_evidence
 from ui.workspace import (
     SAMPLE_QUESTIONS,
     FixtureApp,
@@ -145,6 +146,13 @@ def _render_chat_panel(app: App, state: WorkspaceState) -> None:
         st.rerun()
 
 
+def _latest_answer(state: WorkspaceState) -> Answer | None:
+    for msg in reversed(state.messages):
+        if msg.role == "assistant" and msg.answer is not None:
+            return msg.answer
+    return None
+
+
 def main() -> None:
     """Render the Streamlit invoice workspace."""
     st.set_page_config(page_title="סוכן בדיקת חשבוניות", layout="wide")
@@ -161,6 +169,10 @@ def main() -> None:
         _render_invoices_panel(app, state)
     with col_chat:
         _render_chat_panel(app, state)
+
+    latest_answer = _latest_answer(state)
+    if latest_answer is not None:
+        render_evidence(latest_answer)
 
 
 if __name__ == "__main__":

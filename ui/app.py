@@ -1,0 +1,167 @@
+"""Streamlit entrypoint for the Hebrew RTL invoice workspace."""
+from __future__ import annotations
+
+import streamlit as st
+
+from contracts.contract import App, Filters, Row
+from ui.workspace import (
+    SAMPLE_QUESTIONS,
+    FixtureApp,
+    WorkspaceState,
+    init_workspace,
+    select_invoice,
+    select_sample_question,
+    send_question,
+    start_new_conversation,
+)
+
+_STATUS_LABELS: dict[str, str] = {
+    "matched": "תואמת",
+    "blocked": "חסומה",
+}
+
+_RTL_CSS = """
+<style>
+html, body, [data-testid="stAppViewContainer"], [data-testid="stSidebar"] {
+    direction: rtl;
+    text-align: right;
+}
+[data-testid="stChatMessage"] {
+    direction: rtl;
+    text-align: right;
+}
+</style>
+"""
+
+
+def _get_app() -> App:
+    if "invoice_app" not in st.session_state:
+        st.session_state["invoice_app"] = FixtureApp()
+    return st.session_state["invoice_app"]
+
+
+def _get_workspace_state(app: App) -> WorkspaceState:
+    if "workspace_state" not in st.session_state:
+        st.session_state["workspace_state"] = init_workspace(app)
+    return st.session_state["workspace_state"]
+
+
+def _render_sidebar(app: App, state: WorkspaceState) -> None:
+    with st.sidebar:
+        st.header("הגדרות שיחה")
+        model_ids = [m.model_id for m in state.models]
+        model_labels = {m.model_id: m.label for m in state.models}
+        current_index = model_ids.index(state.selected_model_id)
+        chosen_model = st.selectbox(
+            "בחירת מודל",
+            options=model_ids,
+            index=current_index,
+            format_func=lambda mid: model_labels.get(mid, mid),
+        )
+        state.selected_model_id = chosen_model
+
+        if st.button("שיחה חדשה", width="stretch"):
+            start_new_conversation(app, state)
+            st.session_state["question_input"] = ""
+            st.rerun()
+
+        st.caption(f"מזהה שיחה: `{state.session_id}`")
+        if state.selected_inv_id:
+            st.caption(f"חשבונית נבחרת: `{state.selected_inv_id}`")
+
+
+def _render_invoices_panel(app: App, state: WorkspaceState) -> None:
+    st.subheader("טבלת חשבוניות")
+    rows_res = app.list_invoices(Filters())
+    if not rows_res.ok:
+        st.error(f"טעינת החשבוניות נכשלה: {rows_res.error.message}")
+        return
+
+    rows: list[Row] = rows_res.data
+    if not rows:
+        st.info("לא נמצאו חשבוניות להצגה.")
+        return
+
+    table_data = [
+        {
+            "מזהה חשבונית": row.inv_id,
+            "ספק": row.supplier,
+            "תאריך": row.inv_date.isoformat(),
+            "סטטוס": _STATUS_LABELS.get(row.status, row.status),
+        }
+        for row in rows
+    ]
+
+    selection = st.dataframe(
+        table_data,
+        width="stretch",
+        hide_index=True,
+        on_select="rerun",
+        selection_mode="single-row",
+        key="invoices_table",
+    )
+
+    selected_indices = selection.get("selection", {}).get("rows", []) if selection else []
+    if selected_indices:
+        chosen_row = rows[selected_indices[0]]
+        if state.selected_inv_id != chosen_row.inv_id:
+            select_invoice(state, chosen_row.inv_id)
+            st.session_state["question_input"] = state.draft_question
+
+
+def _render_chat_panel(app: App, state: WorkspaceState) -> None:
+    st.subheader("שיחה ושאלות")
+
+    st.caption("שאלות לדוגמה:")
+    sample_cols = st.columns(len(SAMPLE_QUESTIONS))
+    for idx, question in enumerate(SAMPLE_QUESTIONS):
+        with sample_cols[idx]:
+            if st.button(question, key=f"sample_q_{idx}", width="stretch"):
+                select_sample_question(state, question)
+                st.session_state["question_input"] = state.draft_question
+                st.rerun()
+
+    history_container = st.container(border=True)
+    with history_container:
+        if not state.messages:
+            st.info("בחרו חשבונית מהטבלה או שאלה לדוגמה כדי להתחיל שיחה.")
+        for msg in state.messages:
+            with st.chat_message(msg.role):
+                st.write(msg.text)
+
+    if "question_input" not in st.session_state:
+        st.session_state["question_input"] = state.draft_question
+
+    with st.form("chat_form", clear_on_submit=True):
+        question_text = st.text_input(
+            "שאלה לסוכן",
+            key="question_input",
+            placeholder="לדוגמה: בדוק את INV-2",
+        )
+        submitted = st.form_submit_button("שלח שאלה", width="stretch")
+
+    if submitted and question_text.strip():
+        send_question(app, state, question_text)
+        st.rerun()
+
+
+def main() -> None:
+    """Render the Streamlit invoice workspace."""
+    st.set_page_config(page_title="סוכן בדיקת חשבוניות", layout="wide")
+    st.markdown(_RTL_CSS, unsafe_allow_html=True)
+    st.title("סוכן בדיקת חשבוניות ספקים")
+
+    app = _get_app()
+    state = _get_workspace_state(app)
+
+    _render_sidebar(app, state)
+
+    col_invoices, col_chat = st.columns([1, 1], gap="large")
+    with col_invoices:
+        _render_invoices_panel(app, state)
+    with col_chat:
+        _render_chat_panel(app, state)
+
+
+if __name__ == "__main__":
+    main()

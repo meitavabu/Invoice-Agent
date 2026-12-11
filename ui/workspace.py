@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +23,8 @@ from contracts.contract import (
     ModelOption,
     Pending,
     Propose,
+    RecordCall,
+    RecordInput,
     Recorded,
     Resolve,
     Resolution,
@@ -56,7 +59,14 @@ class FixtureApp:
     def __init__(self, examples_dir: Path | None = None) -> None:
         self._examples_dir = examples_dir or EXAMPLES_DIR
         self._session_counter = 0
+        self._action_counter = 0
+        self._decision_counter = 0
         self._sessions: set[str] = set()
+        self._pending_by_session: dict[str, Pending] = {}
+        self._decisions_by_session: dict[str, list[Recorded]] = {}
+        self._resolved_by_action: dict[str, tuple[str, str, Resolution]] = {}
+        self._propose_requests: dict[tuple[str, str], tuple[Propose, Result[Pending]]] = {}
+        self._resolve_requests: dict[tuple[str, str], tuple[Resolve, Result[Resolution]]] = {}
         self._models = self._load_models()
         self._rows, self._documents, self._chat_by_inv = self._load_invoice_fixtures()
 
@@ -126,10 +136,12 @@ class FixtureApp:
         self._session_counter += 1
         session_id = f"session-{self._session_counter}"
         self._sessions.add(session_id)
+        self._decisions_by_session[session_id] = []
         return Success(ok=True, data=Session(session_id=session_id))
 
     def reset_session(self, args: Command) -> Result[Session]:
         self._sessions.discard(args.session_id)
+        self._pending_by_session.pop(args.session_id, None)
         return self.new_session(Empty())
 
     def list_models(self, args: Empty) -> Result[list[ModelOption]]:
@@ -163,7 +175,16 @@ class FixtureApp:
         return Success(ok=True, data=doc)
 
     def list_decisions(self, args: Session) -> Result[list[Recorded]]:
-        return Success(ok=True, data=[])
+        if args.session_id not in self._sessions:
+            return Failed(
+                ok=False,
+                error=Fault(
+                    code="not_found",
+                    message=f"Unknown session {args.session_id}",
+                    retryable=False,
+                ),
+            )
+        return Success(ok=True, data=list(self._decisions_by_session.get(args.session_id, [])))
 
     def chat(self, args: Turn) -> TurnResult:
         if args.session_id not in self._sessions:
@@ -236,24 +257,140 @@ class FixtureApp:
         )
 
     def propose(self, args: Propose) -> Result[Pending]:
-        return Failed(
-            ok=False,
-            error=Fault(
-                code="invalid_input",
-                message="Proposal actions are not enabled in the workspace fixture",
-                retryable=False,
-            ),
+        if args.session_id not in self._sessions:
+            return Failed(
+                ok=False,
+                error=Fault(
+                    code="not_found",
+                    message=f"Unknown session {args.session_id}",
+                    retryable=False,
+                ),
+            )
+
+        req_key = (args.session_id, args.request_id)
+        if req_key in self._propose_requests:
+            prev_args, prev_result = self._propose_requests[req_key]
+            if prev_args.draft != args.draft:
+                return Failed(
+                    ok=False,
+                    error=Fault(
+                        code="conflict",
+                        message=f"Conflicting payload for request_id {args.request_id}",
+                        retryable=False,
+                    ),
+                )
+            return prev_result
+
+        self._action_counter += 1
+        pending = Pending(
+            inv_id=args.draft.inv_id,
+            decision=args.draft.decision,
+            reason=args.draft.reason,
+            action_id=f"act-{self._action_counter}",
         )
+        self._pending_by_session[args.session_id] = pending
+        result: Result[Pending] = Success(ok=True, data=pending)
+        self._propose_requests[req_key] = (args, result)
+        return result
 
     def resolve(self, args: Resolve) -> Result[Resolution]:
-        return Failed(
-            ok=False,
-            error=Fault(
-                code="stale_action",
-                message="No pending action in workspace fixture",
-                retryable=False,
+        if args.session_id not in self._sessions:
+            return Failed(
+                ok=False,
+                error=Fault(
+                    code="not_found",
+                    message=f"Unknown session {args.session_id}",
+                    retryable=False,
+                ),
+            )
+
+        req_key = (args.session_id, args.request_id)
+        if req_key in self._resolve_requests:
+            prev_args, prev_result = self._resolve_requests[req_key]
+            if (prev_args.action_id, prev_args.choice) != (args.action_id, args.choice):
+                return Failed(
+                    ok=False,
+                    error=Fault(
+                        code="conflict",
+                        message=f"Conflicting resolve payload for request_id {args.request_id}",
+                        retryable=False,
+                    ),
+                )
+            return prev_result
+
+        if args.action_id in self._resolved_by_action:
+            resolved_session, resolved_choice, prev_resolution = self._resolved_by_action[
+                args.action_id
+            ]
+            if resolved_session != args.session_id:
+                return Failed(
+                    ok=False,
+                    error=Fault(
+                        code="stale_action",
+                        message=f"Action {args.action_id} belongs to another session",
+                        retryable=False,
+                    ),
+                )
+            if resolved_choice != args.choice:
+                return Failed(
+                    ok=False,
+                    error=Fault(
+                        code="conflict",
+                        message=f"Action {args.action_id} was already resolved as {resolved_choice}",
+                        retryable=False,
+                    ),
+                )
+            result: Result[Resolution] = Success(ok=True, data=prev_resolution)
+            self._resolve_requests[req_key] = (args, result)
+            return result
+
+        pending = self._pending_by_session.get(args.session_id)
+        if pending is None or pending.action_id != args.action_id:
+            return Failed(
+                ok=False,
+                error=Fault(
+                    code="stale_action",
+                    message=f"Action {args.action_id} is stale or not found",
+                    retryable=False,
+                ),
+            )
+
+        self._pending_by_session.pop(args.session_id, None)
+
+        if args.choice == "cancel":
+            resolution = Resolution(state="cancelled", call=None)
+            self._resolved_by_action[args.action_id] = (args.session_id, args.choice, resolution)
+            result = Success(ok=True, data=resolution)
+            self._resolve_requests[req_key] = (args, result)
+            return result
+
+        self._decision_counter += 1
+        recorded = Recorded(
+            inv_id=pending.inv_id,
+            decision=pending.decision,
+            reason=pending.reason,
+            action_id=pending.action_id,
+            decision_id=f"DEC-{self._decision_counter}",
+            recorded_at=datetime.now(timezone.utc),
+        )
+        self._decisions_by_session.setdefault(args.session_id, []).append(recorded)
+        resolution = Resolution(
+            state="recorded",
+            call=RecordCall(
+                tool="record_decision",
+                args=RecordInput(
+                    inv_id=pending.inv_id,
+                    decision=pending.decision,
+                    reason=pending.reason,
+                    action_id=pending.action_id,
+                ),
+                result=Success(ok=True, data=recorded),
             ),
         )
+        self._resolved_by_action[args.action_id] = (args.session_id, args.choice, resolution)
+        result = Success(ok=True, data=resolution)
+        self._resolve_requests[req_key] = (args, result)
+        return result
 
 
 @dataclass
@@ -278,6 +415,10 @@ class WorkspaceState:
     draft_question: str = ""
     messages: list[ChatMessage] = field(default_factory=list)
     request_counter: int = 0
+    pending_action: Pending | None = None
+    resolved_action_ids: set[str] = field(default_factory=set)
+    last_resolution: Resolution | None = None
+    decision_error: str | None = None
 
     def next_request_id(self, prefix: str = "req") -> str:
         self.request_counter += 1
@@ -346,6 +487,10 @@ def send_question(app: App, state: WorkspaceState, message: str) -> TurnResult:
                 answer=result.data,
             )
         )
+        if result.data.pending is not None:
+            state.pending_action = result.data.pending
+            state.last_resolution = None
+            state.decision_error = None
     else:
         state.messages.append(
             ChatMessage(
@@ -369,4 +514,8 @@ def start_new_conversation(app: App, state: WorkspaceState) -> Result[Session]:
         state.messages.clear()
         state.selected_inv_id = None
         state.draft_question = ""
+        state.pending_action = None
+        state.resolved_action_ids.clear()
+        state.last_resolution = None
+        state.decision_error = None
     return res

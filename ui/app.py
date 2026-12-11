@@ -4,6 +4,7 @@ from __future__ import annotations
 import streamlit as st
 
 from contracts.contract import Answer, App, Filters, Row
+from ui.decisions import render_decision_actions, render_decisions_tab
 from ui.evidence import render_evidence
 from ui.workspace import (
     SAMPLE_QUESTIONS,
@@ -64,6 +65,7 @@ def _render_sidebar(app: App, state: WorkspaceState) -> None:
         if st.button("שיחה חדשה", width="stretch"):
             start_new_conversation(app, state)
             st.session_state["question_input"] = ""
+            st.session_state["decision_reason_input"] = ""
             st.rerun()
 
         st.caption(f"מזהה שיחה: `{state.session_id}`")
@@ -170,9 +172,17 @@ def main() -> None:
     with col_chat:
         _render_chat_panel(app, state)
 
-    latest_answer = _latest_answer(state)
-    if latest_answer is not None:
-        render_evidence(latest_answer)
+    render_decision_actions(app, state)
+
+    tab_evidence, tab_decisions = st.tabs(["ראיות ומסמכים", "החלטות"])
+    with tab_evidence:
+        latest_answer = _latest_answer(state)
+        if latest_answer is not None:
+            render_evidence(latest_answer)
+        else:
+            st.info("שלחו שאלה כדי להציג השוואת מסמכים, פערים ותיעוד קריאות.")
+    with tab_decisions:
+        render_decisions_tab(app, state)
 
 
 if __name__ == "__main__":

@@ -170,7 +170,7 @@ conda-meta/
 .ropeproject
 
 # mkdocs/Zensical documentation
-/site
+# Note: /site is intentionally tracked for the static project submission page (Task 4.5).
 
 # mypy
 .mypy_cache/

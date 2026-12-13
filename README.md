@@ -1,31 +1,73 @@
-# סוכן לבדיקת חשבוניות ספקים
+# Invoice Agent — Three-Way Invoice Matching Assistant
 
-שלד פיתוח לצוות של ארבעה. הוא כולל חוזה API, דוגמאות, בדיקת תאימות ו־20 מפרטי עבודה. [סקירת הפרויקט ומפת האפיקים](docs/README.md) · [חוזה הנתונים והפעולות](contracts/README.md)
+An accounts payable assistant that reconciles supplier invoices (`Invoice`) against purchase orders (`PurchaseOrder`) and goods receipts (`Receipt`), surfaces every numeric and document discrepancy deterministically, and requires explicit confirmation before recording any decision.
 
-## התחלה מקומית
+- [Project Overview & Epic Map](docs/README.md)
+- [API Contract & Matching Rules](contracts/README.md)
+- [Technical Report (Markdown)](docs/report.md) · [Technical Report (PDF)](report.pdf)
 
-מתוך תיקיית השורש, עם uv מותקן וגישה למאגר החבילות:
+## Prerequisites
+
+- **Python 3.13** (`>=3.13,<3.14`, pinned in [.python-version](.python-version))
+- **uv** package and environment manager
+- **Git**
+
+## Local Setup & Verification
+
+From the repository root:
 
 ```sh
 git config core.hooksPath .githooks
 uv python install 3.13
-uv sync
+uv sync --locked
 uv run python -m contracts.verify
 uv run python -m unittest discover -s tests
 ```
 
-הפקודה `git config core.hooksPath .githooks` מפעילה את בדיקת שמות הענפים ומונעת דחיפה ישירה אל `main`.
+- `git config core.hooksPath .githooks` enables local branch-naming checks and blocks direct pushes to `main`.
+- Contract verification, shared JSON example validation, and the unit test suite run completely offline without an API key.
 
-אם Python 3.13 כבר זמין, אפשר להתחיל ישירות ב־uv sync. קובץ הנעילה הראשון ייווצר ב־sync. מי שמבצע את האתחול שומר את uv.lock ב־Git. לאחר מכן בהתקנה וב־CI משתמשים ב־uv sync --locked. כדי להוסיף תלות משתמשים ב־uv add. תלויות ההגדרות ומתאם Groq כלולות בפרויקט.
+## Groq Model Configuration & Key Security
 
-## חיבור המודל בשלושה צעדים
+The project uses GroqCloud Free tier with `openai/gpt-oss-120b` (primary) and `openai/gpt-oss-20b` (comparison). See [docs/epic-2-agent/model-selection.md](docs/epic-2-agent/model-selection.md) for quota limits and model details.
 
-1. פותחים חשבון GroqCloud במסלול Free ויוצרים מפתח לקבוצה. [יצירת מפתח](https://console.groq.com/keys)
-2. משכפלים את הקובץ `.env.example` בשם `.env` בשורש (אפשר גם דרך עורך הקוד). בשורה `GROQ_API_KEY=` מדביקים את המפתח אחרי סימן השוויון ושומרים. בפריסת Streamlit מוסיפים ב־Secrets שורה ברמה העליונה בנוסח `GROQ_API_KEY = "your-key"`. משתנה סביבה גובר על הערך המקומי.
-3. מתוך שורש הפרויקט מריצים `uv run python -m agent.check_models`. הפקודה שולחת בקשה אחת לכל מודל, עם חשבונית סינתטית, ומדפיסה 1/1 כאשר התקבלה קריאת הכלי הנכונה עם המזהה הנכון. 0/1 מציין כשל באותו ניסיון. בדיקה זו צורכת מכסה רק כשהיא מופעלת במפורש.
+1. Create a free API key at [Groq Console](https://console.groq.com/keys).
+2. Copy [.env.example](.env.example) to `.env` at the repository root (already gitignored in [.gitignore](.gitignore)) and set:
+   ```sh
+   GROQ_API_KEY=your-key-here
+   ```
+3. For hosted Streamlit deployments, configure `GROQ_API_KEY = "your-key-here"` in Streamlit Secrets instead of `.env`. Process environment variables override `.env`.
+4. Verify live model connectivity and tool calling (consumes 1 request per configured model):
+   ```sh
+   uv run python -m agent.check_models
+   ```
 
-ברירת המחדל היא **GPT-OSS 120B**. להשוואת הקורס משתמשים ב־**GPT-OSS 20B** באותו חשבון ובאותו מפתח. המסך וההערכה יקבלו את רשימת המודלים מההגדרות. בדיקות החוזה והממשק המדומה פועלות ללא מפתח. [פרטי החיבור והמכסות](docs/epic-2-agent/model-selection.md)
+Never commit `.env`, `.streamlit/secrets.toml`, or API keys to Git. Settings are loaded via `pydantic.SecretStr` with `hide_input_in_errors=True` in [agent/settings.py](agent/settings.py).
 
-## איך מתחילים משימה
+## Reproducible Evaluation & Reporting
 
-פותחים את [סקירת האפיקים](docs/README.md), בוחרים מפרט ועובדים בענף עצמאי. contracts/contract.py הוא מקור האמת. contracts/examples/ מכיל תשובות שאפשר לטעון ישירות; contracts/schemas.json מאפשר גם לצרכן שאינו Python לאמת מבנה. שינוי מכוון בחוזה כולל הרצת uv run python -m contracts.verify --export ובדיקת ההבדל שנוצר.
+Run the deterministic evaluation checks and report builder:
+
+```sh
+# 1. Verify 1 passing case + 2 deliberate failure cases (omitted gap & unauthorized write)
+uv run python -m evaluation.runner --mode demo-checks
+
+# 2. Run the full 33-case frozen suite against offline reference fixtures
+uv run python -m evaluation.runner --mode fixture --output /tmp/fixture-runs.jsonl
+
+# 3. Summarize model runs with 95% Wilson CI, weighted selection, and SVG error-bar chart
+uv run python -m evaluation.summarize --runs <model-a.jsonl> --runs <model-b.jsonl> --output-dir evaluation/results
+
+# 4. Rebuild report.pdf from docs/report.md
+uv run python -m evaluation.build_report
+```
+
+## Repository Layout
+
+| Component | Responsibility | Key Files |
+|---|---|---|
+| Shared Contract | Strict Pydantic DTOs, schemas, and JSON reference fixtures | [contracts/contract.py](contracts/contract.py), [contracts/schemas.json](contracts/schemas.json) |
+| Model Adapter & Config | Groq adapter (`complete`), `Settings`, and live model check | [agent/models.py](agent/models.py), [agent/settings.py](agent/settings.py), [agent/check_models.py](agent/check_models.py) |
+| Evaluation & Report | 33-case frozen suite, checkers, runner, summarizer, and PDF builder | [evaluation/cases.json](evaluation/cases.json), [evaluation/checkers.py](evaluation/checkers.py), [evaluation/runner.py](evaluation/runner.py), [evaluation/summarize.py](evaluation/summarize.py), [evaluation/build_report.py](evaluation/build_report.py) |
+| Evaluation Results | Run outputs, comparison instructions, and generated reports | [evaluation/results/README.md](evaluation/results/README.md), [docs/report.md](docs/report.md), [report.pdf](report.pdf) |
+| Epic Specifications | Detailed requirements, AC, and DoD across Epics 1–4 | [docs/README.md](docs/README.md) |

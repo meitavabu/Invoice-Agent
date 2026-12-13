@@ -1,0 +1,77 @@
+"""Tests for Epic 4 Task 4 technical report, PDF build, and README instructions."""
+from __future__ import annotations
+
+import unittest
+from pathlib import Path
+
+from evaluation.build_report import count_pdf_pages, markdown_to_html
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class ReportDeliverablesTests(unittest.TestCase):
+    def test_report_files_exist_and_pdf_has_two_to_three_pages(self) -> None:
+        readme_path = ROOT / "README.md"
+        report_md_path = ROOT / "docs" / "report.md"
+        report_pdf_path = ROOT / "report.pdf"
+
+        self.assertTrue(readme_path.exists())
+        self.assertTrue(report_md_path.exists())
+        self.assertTrue(report_pdf_path.exists())
+        self.assertTrue(report_pdf_path.read_bytes().startswith(b"%PDF-"))
+
+        pages = count_pdf_pages(report_pdf_path)
+        self.assertGreaterEqual(pages, 2)
+        self.assertLessEqual(pages, 3)
+
+    def test_report_markdown_contains_required_ac_sections_and_facts(self) -> None:
+        text = (ROOT / "docs" / "report.md").read_text(encoding="utf-8")
+        required_tokens = [
+            "ILS_minor",
+            "INV-1",
+            "INV-2",
+            "INV-3",
+            "list_invoices",
+            "get_document",
+            "match_invoice",
+            "record_decision",
+            "openai/gpt-oss-120b",
+            "openai/gpt-oss-20b",
+            "1,000",
+            "2026-12-06",
+            "shirarot24",
+            "meitavabu",
+            "shiryaron",
+            "OhadRosenson",
+            "2026-12-13",
+            "18 PRs",
+            "CASE-26",
+            "GROQ_API_KEY",
+            ".env",
+            "SecretStr",
+            "AI Error #1",
+        ]
+        for token in required_tokens:
+            self.assertIn(token, text, f"Missing required report fact: {token}")
+
+    def test_markdown_to_html_renders_headings_tables_and_code(self) -> None:
+        sample = "# Title\n\n| Col1 | Col2 |\n|---|---|\n| `a` | **b** |\n\n```sh\necho <ok>\n```\n"
+        rendered = markdown_to_html(sample, title="Sample")
+        self.assertIn("<h1>Title</h1>", rendered)
+        self.assertIn("<table>", rendered)
+        self.assertIn("<code>a</code>", rendered)
+        self.assertIn("<strong>b</strong>", rendered)
+        self.assertIn("<pre><code>echo &lt;ok&gt;</code></pre>", rendered)
+
+    def test_readme_documents_setup_verification_and_evaluation_commands(self) -> None:
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        for cmd in (
+            "contracts.verify",
+            "unittest discover",
+            "evaluation.runner",
+            "evaluation.summarize",
+            "evaluation.build_report",
+            "agent.check_models",
+            "GROQ_API_KEY",
+        ):
+            self.assertIn(cmd, readme)

@@ -6,7 +6,7 @@ from pathlib import Path
 
 from streamlit.testing.v1 import AppTest
 
-from contracts.contract import Filters, Turn, TurnResult
+from contracts.contract import Empty, Filters, Turn, TurnResult
 from ui.workspace import (
     SAMPLE_QUESTIONS,
     FixtureApp,
@@ -47,7 +47,7 @@ class WorkspaceUnitTests(unittest.TestCase):
         self.assertTrue(blocked_rows.ok)
         self.assertEqual(["INV-2", "INV-3"], [r.inv_id for r in blocked_rows.data])
 
-        models = app.list_models(None)  # type: ignore[arg-type]
+        models = app.list_models(Empty())
         self.assertTrue(models.ok)
         self.assertEqual(["demo-model-a", "demo-model-b"], [m.model_id for m in models.data])
 

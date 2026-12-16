@@ -61,13 +61,16 @@ def _render_sidebar(app: App, state: WorkspaceState) -> None:
         state.selected_model_id = chosen_model
 
         if st.button("שיחה חדשה", width="stretch"):
-            start_new_conversation(app, state)
-            st.session_state["question_input"] = ""
-            st.session_state["invoices_table_version"] = (
-                st.session_state.get("invoices_table_version", 0) + 1
-            )
-            st.session_state["last_table_selected_inv_id"] = None
-            st.rerun()
+            res = start_new_conversation(app, state)
+            if res.ok:
+                st.session_state["question_input"] = ""
+                st.session_state["invoices_table_version"] = (
+                    st.session_state.get("invoices_table_version", 0) + 1
+                )
+                st.session_state["last_table_selected_inv_id"] = None
+                st.rerun()
+            else:
+                st.error(res.error.message)
 
         st.caption(f"מזהה שיחה: `{state.session_id}`")
         if state.selected_inv_id:

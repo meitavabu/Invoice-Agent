@@ -6,6 +6,7 @@ import streamlit as st
 from contracts.contract import Answer, App, Filters, Row
 from ui.decisions import render_decision_actions, render_decisions_tab
 from ui.evidence import render_evidence
+from ui.state import reset_ui_state, select_model, submit_question
 from ui.workspace import (
     SAMPLE_QUESTIONS,
     FixtureApp,
@@ -13,8 +14,6 @@ from ui.workspace import (
     init_workspace,
     select_invoice,
     select_sample_question,
-    send_question,
-    start_new_conversation,
 )
 
 _STATUS_LABELS: dict[str, str] = {
@@ -59,13 +58,15 @@ def _render_sidebar(app: App, state: WorkspaceState) -> None:
             options=model_ids,
             index=current_index,
             format_func=lambda mid: model_labels.get(mid, mid),
+            key="model_selector",
         )
-        state.selected_model_id = chosen_model
+        select_model(state, chosen_model)
 
         if st.button("שיחה חדשה", width="stretch"):
-            start_new_conversation(app, state)
+            reset_ui_state(app, state)
             st.session_state["question_input"] = ""
             st.session_state["decision_reason_input"] = ""
+            st.session_state.pop("invoices_table", None)
             st.rerun()
 
         st.caption(f"מזהה שיחה: `{state.session_id}`")
@@ -144,8 +145,14 @@ def _render_chat_panel(app: App, state: WorkspaceState) -> None:
         submitted = st.form_submit_button("שלח שאלה", width="stretch")
 
     if submitted and question_text.strip():
-        send_question(app, state, question_text)
+        with st.spinner("מבצע בדיקת חשבונית מול המודל..."):
+            submit_question(app, state, question_text)
         st.rerun()
+
+    if state.last_error is not None:
+        st.error(state.last_error.to_banner_text())
+        if state.last_error.detail and state.last_error.detail != state.last_error.message:
+            st.caption(f"פירוט טכני ({state.last_error.code}): {state.last_error.detail}")
 
 
 def _latest_answer(state: WorkspaceState) -> Answer | None:

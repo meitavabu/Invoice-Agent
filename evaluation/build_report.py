@@ -118,17 +118,21 @@ def _render_inline(text: str) -> str:
     def _stash_code(match: re.Match[str]) -> str:
         idx = len(tokens)
         tokens.append(f"<code>{html.escape(match.group(1))}</code>")
-        return f"\x00CODE{idx}\x00"
+        return f"\x00TOKEN{idx}\x00"
+
+    def _stash_link(match: re.Match[str]) -> str:
+        idx = len(tokens)
+        label = html.escape(match.group(1))
+        url = html.escape(match.group(2), quote=True)
+        tokens.append(f'<a href="{url}">{label}</a>')
+        return f"\x00TOKEN{idx}\x00"
 
     protected = _CODE_SPAN_RE.sub(_stash_code, text)
+    protected = _LINK_RE.sub(_stash_link, protected)
     escaped = html.escape(protected)
-    escaped = _LINK_RE.sub(
-        lambda m: f'<a href="{html.escape(m.group(2), quote=True)}">{m.group(1)}</a>',
-        escaped,
-    )
     escaped = _BOLD_RE.sub(r"<strong>\1</strong>", escaped)
-    for idx, code_html in enumerate(tokens):
-        escaped = escaped.replace(f"\x00CODE{idx}\x00", code_html)
+    for idx in range(len(tokens) - 1, -1, -1):
+        escaped = escaped.replace(f"\x00TOKEN{idx}\x00", tokens[idx])
     return escaped
 
 

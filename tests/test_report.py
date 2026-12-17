@@ -63,6 +63,13 @@ class ReportDeliverablesTests(unittest.TestCase):
         self.assertIn("<strong>b</strong>", rendered)
         self.assertIn("<pre><code>echo &lt;ok&gt;</code></pre>", rendered)
 
+    def test_markdown_to_html_escapes_link_query_params_once(self) -> None:
+        sample = "See [Groq Docs](https://example.com/search?a=1&b=2) and [`code`](https://example.com?x=1&y=2).\n"
+        rendered = markdown_to_html(sample, title="Links")
+        self.assertIn('<a href="https://example.com/search?a=1&amp;b=2">Groq Docs</a>', rendered)
+        self.assertIn('<a href="https://example.com?x=1&amp;y=2"><code>code</code></a>', rendered)
+        self.assertNotIn("&amp;amp;", rendered)
+
     def test_readme_documents_setup_verification_and_evaluation_commands(self) -> None:
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         for cmd in (

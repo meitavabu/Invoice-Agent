@@ -239,6 +239,57 @@ class EvidenceUnitTests(unittest.TestCase):
         cards = {c.doc_type: c for c in build_document_cards(answer)}
         self.assertEqual(["GR-10A", "GR-10B"], [d.doc_id for d in cards["gr"].documents])
 
+    def test_gap_highlighting_matches_doc_id_not_only_doc_type(self) -> None:
+        gr1 = Receipt(
+            doc_type="gr",
+            gr_id="GR-11A",
+            po_id="PO-11",
+            item="SKU-X",
+            qty_received=50,
+            gr_date=date(2026, 11, 27),
+        )
+        gr2 = Receipt(
+            doc_type="gr",
+            gr_id="GR-11B",
+            po_id="PO-11",
+            item="SKU-Y",
+            qty_received=50,
+            gr_date=date(2026, 11, 28),
+        )
+        answer = Answer(
+            state="answered",
+            text="אי-התאמת פריט ב-GR-11B.",
+            rows=[],
+            matches=[
+                Match(
+                    inv_id="INV-11",
+                    status="blocked",
+                    gaps=[
+                        Gap(
+                            kind="item_mismatch",
+                            field="item",
+                            expected="SKU-X",
+                            actual="SKU-Y",
+                            unit="text",
+                            sources=[DocKey(doc_type="gr", doc_id="GR-11B")],
+                        )
+                    ],
+                    documents=[
+                        DocKey(doc_type="gr", doc_id="GR-11A"),
+                        DocKey(doc_type="gr", doc_id="GR-11B"),
+                    ],
+                )
+            ],
+            documents=[gr1, gr2],
+            trace=[],
+            model_requests=1,
+            pending=None,
+        )
+        cards = {c.doc_type: c for c in build_document_cards(answer)}
+        gr_entries = {e.doc_id: {f.key: f for f in e.fields} for e in cards["gr"].documents}
+        self.assertFalse(gr_entries["GR-11A"]["item"].highlighted)
+        self.assertTrue(gr_entries["GR-11B"]["item"].highlighted)
+
 
 class StreamlitEvidenceTests(unittest.TestCase):
     def test_app_renders_inv3_evidence_and_trace_expander(self) -> None:

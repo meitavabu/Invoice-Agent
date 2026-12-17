@@ -131,12 +131,11 @@ def _doc_id(doc: Document) -> str:
     return doc.gr_id
 
 
-def highlighted_fields_for_doc(doc_type: DocType, gaps: list[Gap]) -> set[str]:
-    """Return the set of DTO field names on doc_type that have discrepancies."""
+def highlighted_fields_for_doc(doc_type: DocType, doc_id: str, gaps: list[Gap]) -> set[str]:
+    """Return the set of DTO field names on (doc_type, doc_id) that have discrepancies."""
     highlighted: set[str] = set()
     for gap in gaps:
-        source_types = {src.doc_type for src in gap.sources}
-        if doc_type not in source_types:
+        if not any(src.doc_type == doc_type and src.doc_id == doc_id for src in gap.sources):
             continue
         if gap.kind == "quantity_excess" or gap.field in _QTY_FIELD_BY_DOC.values():
             highlighted.add(_QTY_FIELD_BY_DOC[doc_type])
@@ -236,8 +235,10 @@ def build_document_cards(answer: Answer) -> list[DocumentCard]:
 
         entries = [
             DocumentEntry(
-                doc_id=_doc_id(doc),
-                fields=_extract_doc_fields(doc, highlighted_fields_for_doc(doc_type, all_gaps)),
+                doc_id=(doc_id := _doc_id(doc)),
+                fields=_extract_doc_fields(
+                    doc, highlighted_fields_for_doc(doc_type, doc_id, all_gaps)
+                ),
             )
             for doc in docs
         ]

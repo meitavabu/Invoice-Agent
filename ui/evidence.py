@@ -1,7 +1,7 @@
 """Evidence, three-document comparison, gap highlighting, and trace view."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 import streamlit as st
@@ -57,15 +57,30 @@ class DocumentField:
 
 
 @dataclass(frozen=True)
+class DocumentEntry:
+    """Single rendered document within a comparison column."""
+
+    doc_id: str
+    fields: list[DocumentField]
+
+
+@dataclass(frozen=True)
 class DocumentCard:
     """View model for one side-by-side document column."""
 
     doc_type: DocType
     title: str
-    doc_id: str | None
     missing: bool
     missing_reason: str | None
-    fields: list[DocumentField]
+    documents: list[DocumentEntry] = field(default_factory=list)
+
+    @property
+    def doc_id(self) -> str | None:
+        return self.documents[0].doc_id if self.documents else None
+
+    @property
+    def fields(self) -> list[DocumentField]:
+        return self.documents[0].fields if self.documents else []
 
 
 @dataclass(frozen=True)
@@ -130,7 +145,9 @@ def highlighted_fields_for_doc(doc_type: DocType, gaps: list[Gap]) -> set[str]:
     return highlighted
 
 
-def _missing_reasons(matches: list[Match], docs_by_type: dict[DocType, Document]) -> dict[DocType, str]:
+def _missing_reasons(
+    matches: list[Match], docs_by_type: dict[DocType, list[Document]]
+) -> dict[DocType, str]:
     reasons: dict[DocType, str] = {}
     for match in matches:
         for gap in match.gaps:
@@ -195,39 +212,42 @@ def build_document_cards(answer: Answer) -> list[DocumentCard]:
     if not answer.documents and not answer.matches:
         return []
 
-    docs_by_type: dict[DocType, Document] = {}
+    docs_by_type: dict[DocType, list[Document]] = {}
     for doc in answer.documents:
-        if doc.doc_type not in docs_by_type:
-            docs_by_type[doc.doc_type] = doc
+        docs_by_type.setdefault(doc.doc_type, []).append(doc)
 
     all_gaps = [gap for match in answer.matches for gap in match.gaps]
     missing = _missing_reasons(answer.matches, docs_by_type)
 
     cards: list[DocumentCard] = []
     for doc_type in ("invoice", "po", "gr"):
-        doc = docs_by_type.get(doc_type)
-        if doc is None:
+        docs = docs_by_type.get(doc_type, [])
+        if not docs:
             cards.append(
                 DocumentCard(
                     doc_type=doc_type,
                     title=_DOC_TITLES[doc_type],
-                    doc_id=None,
                     missing=True,
                     missing_reason=missing.get(doc_type, "מסמך חסר"),
-                    fields=[],
+                    documents=[],
                 )
             )
             continue
 
-        highlighted = highlighted_fields_for_doc(doc_type, all_gaps)
+        entries = [
+            DocumentEntry(
+                doc_id=_doc_id(doc),
+                fields=_extract_doc_fields(doc, highlighted_fields_for_doc(doc_type, all_gaps)),
+            )
+            for doc in docs
+        ]
         cards.append(
             DocumentCard(
                 doc_type=doc_type,
                 title=_DOC_TITLES[doc_type],
-                doc_id=_doc_id(doc),
                 missing=False,
                 missing_reason=None,
-                fields=_extract_doc_fields(doc, highlighted),
+                documents=entries,
             )
         )
     return cards
@@ -324,13 +344,16 @@ def render_evidence(answer: Answer) -> None:
                     if card.missing:
                         st.warning(card.missing_reason or "מסמך חסר")
                         continue
-                    for doc_field in card.fields:
-                        if doc_field.highlighted:
-                            st.markdown(
-                                f":orange-background[**{doc_field.label}:** `{doc_field.value}` ⚠️]"
-                            )
-                        else:
-                            st.markdown(f"**{doc_field.label}:** `{doc_field.value}`")
+                    for doc_idx, entry in enumerate(card.documents):
+                        if doc_idx > 0:
+                            st.divider()
+                        for doc_field in entry.fields:
+                            if doc_field.highlighted:
+                                st.markdown(
+                                    f":orange-background[**{doc_field.label}:** `{doc_field.value}` ⚠️]"
+                                )
+                            else:
+                                st.markdown(f"**{doc_field.label}:** `{doc_field.value}`")
 
     trace_entries = build_trace_entries(answer.trace)
     if trace_entries:

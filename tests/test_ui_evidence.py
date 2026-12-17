@@ -16,6 +16,7 @@ from contracts.contract import (
     Invoice,
     Match,
     PurchaseOrder,
+    Receipt,
     Row,
     TurnResult,
 )
@@ -176,6 +177,67 @@ class EvidenceUnitTests(unittest.TestCase):
             ],
         )
         self.assertIsNone(_latest_answer(state))
+
+    def test_multiple_documents_of_same_type_are_all_kept(self) -> None:
+        inv = Invoice(
+            doc_type="invoice",
+            inv_id="INV-10",
+            po_id="PO-10",
+            supplier="Alpha",
+            item="SKU-X",
+            qty_billed=100,
+            unit_price_minor=1000,
+            inv_date=date(2026, 12, 2),
+        )
+        po = PurchaseOrder(
+            doc_type="po",
+            po_id="PO-10",
+            supplier="Alpha",
+            item="SKU-X",
+            qty_ordered=100,
+            unit_price_minor=1000,
+            po_date=date(2026, 11, 25),
+        )
+        gr1 = Receipt(
+            doc_type="gr",
+            gr_id="GR-10A",
+            po_id="PO-10",
+            item="SKU-X",
+            qty_received=60,
+            gr_date=date(2026, 11, 27),
+        )
+        gr2 = Receipt(
+            doc_type="gr",
+            gr_id="GR-10B",
+            po_id="PO-10",
+            item="SKU-X",
+            qty_received=40,
+            gr_date=date(2026, 11, 28),
+        )
+        answer = Answer(
+            state="answered",
+            text="תואמת.",
+            rows=[],
+            matches=[
+                Match(
+                    inv_id="INV-10",
+                    status="matched",
+                    gaps=[],
+                    documents=[
+                        DocKey(doc_type="invoice", doc_id="INV-10"),
+                        DocKey(doc_type="po", doc_id="PO-10"),
+                        DocKey(doc_type="gr", doc_id="GR-10A"),
+                        DocKey(doc_type="gr", doc_id="GR-10B"),
+                    ],
+                )
+            ],
+            documents=[inv, po, gr1, gr2],
+            trace=[],
+            model_requests=1,
+            pending=None,
+        )
+        cards = {c.doc_type: c for c in build_document_cards(answer)}
+        self.assertEqual(["GR-10A", "GR-10B"], [d.doc_id for d in cards["gr"].documents])
 
 
 class StreamlitEvidenceTests(unittest.TestCase):

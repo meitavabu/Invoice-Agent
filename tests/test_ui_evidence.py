@@ -19,6 +19,7 @@ from contracts.contract import (
     Row,
     TurnResult,
 )
+from ui.app import _latest_answer
 from ui.evidence import (
     build_document_cards,
     build_gap_summaries,
@@ -26,6 +27,8 @@ from ui.evidence import (
     build_trace_entries,
     format_ils_minor,
 )
+
+from ui.workspace import ChatMessage, WorkspaceState
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES_DIR = ROOT / "contracts" / "examples"
@@ -158,6 +161,21 @@ class EvidenceUnitTests(unittest.TestCase):
         self.assertEqual(1, len(table))
         self.assertEqual("INV-2", table[0]["מזהה חשבונית"])
         self.assertEqual("חסומה", table[0]["סטטוס"])
+
+    def test_latest_answer_returns_none_after_failed_turn(self) -> None:
+        answer = _load_chat_answer("invoice-1.json")
+        state = WorkspaceState(
+            session_id="sess-1",
+            models=[],
+            selected_model_id="demo",
+            messages=[
+                ChatMessage(role="user", text="בדוק את INV-1"),
+                ChatMessage(role="assistant", text=answer.text, answer=answer),
+                ChatMessage(role="user", text="בדוק את INV-999"),
+                ChatMessage(role="assistant", text="שגיאה", answer=None),
+            ],
+        )
+        self.assertIsNone(_latest_answer(state))
 
 
 class StreamlitEvidenceTests(unittest.TestCase):

@@ -148,7 +148,7 @@ def _render_chat_panel(app: App, state: WorkspaceState) -> None:
 
 def _latest_answer(state: WorkspaceState) -> Answer | None:
     for msg in reversed(state.messages):
-        if msg.role == "assistant" and msg.answer is not None:
+        if msg.role == "assistant":
             return msg.answer
     return None
 

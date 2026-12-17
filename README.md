@@ -53,7 +53,7 @@ Run the deterministic evaluation checks and report builder:
 uv run python -m evaluation.runner --mode demo-checks
 
 # 2. Run the full 33-case frozen suite against offline reference fixtures
-uv run python -m evaluation.runner --mode fixture --output /tmp/fixture-runs.jsonl
+uv run python -m evaluation.runner --mode fixture --output evaluation/results/fixture-runs.jsonl
 
 # 3. Summarize model runs with 95% Wilson CI, weighted selection, and SVG error-bar chart
 uv run python -m evaluation.summarize --runs <model-a.jsonl> --runs <model-b.jsonl> --output-dir evaluation/results

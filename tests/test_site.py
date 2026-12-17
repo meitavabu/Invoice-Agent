@@ -79,3 +79,46 @@ class ProjectSiteTests(unittest.TestCase):
                     report_pdf=pdf_src,
                     live_svg=missing_svg,
                 )
+
+    def test_build_site_assets_end_to_end_and_broken_link_detection(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp_path = Path(tmpdir)
+            site_dir = tmp_path / "site"
+            site_dir.mkdir()
+            pdf_src = ROOT / "report.pdf"
+            live_svg = tmp_path / "live.svg"
+            live_svg.write_text('<svg xmlns="http://www.w3.org/2000/svg"></svg>', encoding="utf-8")
+
+            (site_dir / "index.html").write_text(
+                '<html><body>'
+                '<a href="assets/report.pdf">Report</a>'
+                '<img src="assets/comparison-offline.svg">'
+                '<img src="assets/comparison.svg">'
+                '<a href="https://example.com/demo">External</a>'
+                '</body></html>',
+                encoding="utf-8",
+            )
+
+            written = build_site_assets(site_dir, report_pdf=pdf_src, live_svg=live_svg)
+            self.assertEqual(
+                {"report_pdf", "comparison_offline_svg", "comparison_live_svg"},
+                set(written),
+            )
+            self.assertEqual(pdf_src.read_bytes(), written["report_pdf"].read_bytes())
+            offline_svg = written["comparison_offline_svg"].read_text(encoding="utf-8")
+            self.assertIn("33/33", offline_svg)
+            self.assertIn("29/33", offline_svg)
+            self.assertEqual([], validate_site_links(site_dir))
+
+            (site_dir / "index.html").write_text(
+                '<html><head><link rel="stylesheet" href="missing.css?v=1"></head>'
+                '<body><img src="assets/missing.png#hero">'
+                '<a href="https://example.com/ok">External</a></body></html>',
+                encoding="utf-8",
+            )
+            self.assertEqual(
+                ["assets/missing.png", "missing.css"],
+                validate_site_links(site_dir),
+            )
+            with self.assertRaises(FileNotFoundError):
+                build_site_assets(site_dir, report_pdf=pdf_src)

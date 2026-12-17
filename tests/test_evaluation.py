@@ -264,3 +264,14 @@ class EvaluationRunnerTests(unittest.TestCase):
         self.assertEqual("clarify", res.data.state)
         self.assertTrue(bool(res.data.text))
         self.assertIsNone(res.data.pending)
+
+    def test_cli_fixture_mode_returns_nonzero_when_case_id_matches_nothing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            out_path = Path(tmp_dir) / "empty.jsonl"
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                rc = main(["--mode", "fixture", "--case-id", "CASE-DOES-NOT-EXIST", "--output", str(out_path)])
+
+            self.assertEqual(1, rc)
+            self.assertIn("No evaluation cases matched", buf.getvalue())
+            self.assertFalse(out_path.exists())

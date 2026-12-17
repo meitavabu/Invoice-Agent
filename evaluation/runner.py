@@ -836,6 +836,12 @@ def _run_fixture_suite(
     if case_ids:
         wanted = set(case_ids)
         cases = [c for c in cases if c.case_id in wanted]
+    if not cases:
+        if case_ids:
+            print(f"No evaluation cases matched filter: {', '.join(case_ids)}.")
+        else:
+            print("No evaluation cases found.")
+        return 1
     with tempfile.TemporaryDirectory() as tmp_dir:
         tmp_root = Path(tmp_dir)
         counter = 0
@@ -857,7 +863,7 @@ def _run_fixture_suite(
         )
     passed_count = sum(1 for r in runs if r.passed)
     print(f"Fixture suite complete: {passed_count}/{len(runs)} passed (model={model_id}, rev={revision}).")
-    return 0 if passed_count == len(runs) else 1
+    return 0 if runs and passed_count == len(runs) else 1
 
 
 def main(argv: Sequence[str] | None = None) -> int:

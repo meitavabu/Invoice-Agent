@@ -71,13 +71,13 @@ def _make_missing_gr_answer() -> Answer:
         gaps=[
             Gap(
                 kind="missing_gr",
-                field="gr_id",
-                expected="GR-9",
+                field="po_id",
+                expected="PO-9",
                 actual=None,
                 unit="id",
                 sources=[
                     DocKey(doc_type="invoice", doc_id="INV-9"),
-                    DocKey(doc_type="gr", doc_id="GR-9"),
+                    DocKey(doc_type="po", doc_id="PO-9"),
                 ],
             )
         ],
@@ -153,6 +153,10 @@ class EvidenceUnitTests(unittest.TestCase):
         self.assertFalse(cards["po"].missing)
         self.assertTrue(cards["gr"].missing)
         self.assertEqual("קבלת סחורה חסרה", cards["gr"].missing_reason)
+        inv_fields = {f.key: f for f in cards["invoice"].fields}
+        po_fields = {f.key: f for f in cards["po"].fields}
+        self.assertTrue(inv_fields["po_id"].highlighted)
+        self.assertTrue(po_fields["po_id"].highlighted)
 
     def test_rows_table_mapping(self) -> None:
         rows = [

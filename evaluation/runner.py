@@ -729,6 +729,20 @@ class FixtureApp:
             return doc_lookup
 
         target_invs = inv_refs or ([args.selected_inv_id] if args.selected_inv_id else [])
+        if not target_invs:
+            return Success(
+                ok=True,
+                data=Answer(
+                    state="clarify",
+                    text="No invoice ID was provided; please specify which invoice to check.",
+                    rows=[],
+                    matches=[],
+                    documents=[],
+                    trace=[],
+                    model_requests=1,
+                    pending=None,
+                ),
+            )
         trace = []
         matches: list[Match] = []
         documents: list[Document] = []

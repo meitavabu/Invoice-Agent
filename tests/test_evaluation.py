@@ -248,3 +248,19 @@ class EvaluationRunnerTests(unittest.TestCase):
             fixture_runs = load_runs(fixture_out)
             self.assertEqual(33, len(fixture_runs))
             self.assertTrue(all(r.passed for r in fixture_runs))
+
+    def test_fixture_app_clarifies_when_no_invoice_specified(self) -> None:
+        app = FixtureApp(mode="passing")
+        res = app.chat(
+            Turn(
+                session_id="session-1",
+                request_id="req-1",
+                model_id="demo-model-a",
+                message="Hello there",
+                selected_inv_id=None,
+            )
+        )
+        self.assertTrue(res.ok)
+        self.assertEqual("clarify", res.data.state)
+        self.assertTrue(bool(res.data.text))
+        self.assertIsNone(res.data.pending)

@@ -94,7 +94,9 @@ def build_site_assets(
     dest_offline_svg.write_text(render_svg_chart(report), encoding="utf-8")
     written["comparison_offline_svg"] = dest_offline_svg
 
-    if live_svg is not None and live_svg.exists():
+    if live_svg is not None:
+        if not live_svg.exists():
+            raise FileNotFoundError(f"Missing live comparison SVG at {live_svg}")
         dest_live_svg = assets_dir / "comparison.svg"
         shutil.copyfile(live_svg, dest_live_svg)
         written["comparison_live_svg"] = dest_live_svg

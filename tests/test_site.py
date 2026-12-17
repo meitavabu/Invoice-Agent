@@ -1,12 +1,13 @@
 """Tests for Epic 4 Task 5 static project submission site and asset builder."""
 from __future__ import annotations
 
+import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from evaluation.build_report import count_pdf_pages
-from evaluation.build_site import validate_site_links
+from evaluation.build_site import build_site_assets, validate_site_links
 
 ROOT = Path(__file__).resolve().parents[1]
 SITE = ROOT / "site"
@@ -64,3 +65,17 @@ class ProjectSiteTests(unittest.TestCase):
         ]
         for token in required_tokens:
             self.assertIn(token, html_text, f"Missing required site token: {token}")
+
+    def test_build_site_assets_raises_when_live_svg_is_missing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp_path = Path(tmpdir)
+            pdf_src = tmp_path / "source.pdf"
+            pdf_src.write_bytes(b"%PDF-1.4\n%%EOF\n")
+            missing_svg = tmp_path / "does-not-exist.svg"
+
+            with self.assertRaises(FileNotFoundError):
+                build_site_assets(
+                    tmp_path / "site",
+                    report_pdf=pdf_src,
+                    live_svg=missing_svg,
+                )

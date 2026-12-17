@@ -183,6 +183,12 @@ def summarize_model(
             )
         if run.case_id not in cases_by_id:
             raise ValueError(f"Run references unknown case_id {run.case_id!r}.")
+        expected_dataset_id = cases_by_id[run.case_id].dataset_id
+        if run.dataset_id != expected_dataset_id:
+            raise ValueError(
+                f"Run {run.case_id!r} has dataset_id {run.dataset_id!r}, "
+                f"expected {expected_dataset_id!r}."
+            )
         if run.case_id in runs_by_id:
             raise ValueError(f"Duplicate run for case_id {run.case_id!r} and model {model_id!r}.")
         runs_by_id[run.case_id] = run

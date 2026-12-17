@@ -270,3 +270,14 @@ class SummarizeTests(unittest.TestCase):
             parsed = json.loads((out_1 / "comparison.json").read_text(encoding="utf-8"))
             self.assertEqual("demo-model-a", parsed["selected_model_id"])
             ET.fromstring((out_1 / "comparison.svg").read_text(encoding="utf-8"))
+
+    def test_summarize_model_rejects_mismatched_dataset_id(self) -> None:
+        runs = run_suite(
+            self.cases[:1],
+            lambda: FixtureApp(mode="passing"),
+            model_id="demo-model-a",
+            revision="rev-1",
+        )
+        mismatched_run = runs[0].model_copy(update={"dataset_id": "ds-other"})
+        with self.assertRaisesRegex(ValueError, "dataset_id"):
+            summarize_model("demo-model-a", self.cases, [mismatched_run])

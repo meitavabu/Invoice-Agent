@@ -309,15 +309,16 @@ class SessionServiceTests(unittest.TestCase):
         # Write failure does not mark action as recorded and keeps decisions empty.
         failed_write = app.resolve(Resolve(
             session_id=s1,
-            request_id="c-fail",
+            request_id="c1",
             action_id=p1.data.action_id,
             choice="confirm",
         ))
         self.assertFalse(failed_write.ok)
         self.assertEqual("tool_failed", failed_write.error.code)
+        self.assertTrue(failed_write.error.retryable)
         self.assertEqual([], app.list_decisions(Session(session_id=s1)).data)
 
-        # Retry confirm with new request_id succeeds once; duplicate confirm returns same decision_id.
+        # Retry confirm with the same request_id succeeds once; duplicate confirm returns same decision_id.
         c1 = app.resolve(Resolve(
             session_id=s1,
             request_id="c1",

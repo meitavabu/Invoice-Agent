@@ -665,6 +665,8 @@ class AppService:
             )
             tool_result = self._tools.record_decision(record_input)
             if not tool_result.ok:
+                if tool_result.error.retryable:
+                    return _fault_result(tool_result.error)
                 return self._cache(session, validated.request_id, fingerprint, _fault_result(tool_result.error))
 
             record_call = RecordCall(tool="record_decision", args=record_input, result=tool_result)

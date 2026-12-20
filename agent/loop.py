@@ -123,6 +123,15 @@ def _tool_error_message(call_id: str, name: str, fault: Fault) -> dict[str, Any]
     }
 
 
+def _format_validation_error(tool_name: str, exc: ValidationError) -> str:
+    first = exc.errors()[0]
+    loc = ".".join(str(part) for part in first.get("loc", ()))
+    msg = first["msg"]
+    if loc:
+        return f"Invalid arguments for {tool_name} ({loc}): {msg}"
+    return f"Invalid arguments for {tool_name}: {msg}"
+
+
 def _execute_tool_call(
     tool_call: ToolCall,
     tools: Tools,
@@ -135,15 +144,16 @@ def _execute_tool_call(
     raw_args = tool_call.function.arguments
 
     if name == "list_invoices":
+        normalized_args = raw_args if raw_args.strip() else "{}"
         try:
-            args = Filters.model_validate_json(raw_args)
+            args = Filters.model_validate_json(normalized_args)
         except ValidationError as exc:
             return _tool_error_message(
                 tool_call.id,
                 name,
                 Fault(
                     code="invalid_input",
-                    message=f"Invalid arguments for list_invoices: {exc.errors()[0]['msg']}",
+                    message=_format_validation_error(name, exc),
                     retryable=False,
                 ),
             )
@@ -163,7 +173,7 @@ def _execute_tool_call(
                 name,
                 Fault(
                     code="invalid_input",
-                    message=f"Invalid arguments for get_document: {exc.errors()[0]['msg']}",
+                    message=_format_validation_error(name, exc),
                     retryable=False,
                 ),
             )
@@ -182,7 +192,7 @@ def _execute_tool_call(
                 name,
                 Fault(
                     code="invalid_input",
-                    message=f"Invalid arguments for match_invoice: {exc.errors()[0]['msg']}",
+                    message=_format_validation_error(name, exc),
                     retryable=False,
                 ),
             )

@@ -324,6 +324,60 @@ class LoopTests(unittest.TestCase):
         self.assertTrue(result.ok)
         self.assertEqual(2, len(result.data.rows))
 
+    def test_list_invoices_empty_arguments_normalized(self) -> None:
+        model = ScriptedModel([
+            AssistantMessage(
+                role="assistant",
+                tool_calls=[
+                    _tool_call("c1", "list_invoices", ""),
+                    _tool_call("c2", "list_invoices", "   "),
+                ],
+            ),
+            AssistantMessage(role="assistant", content="Listed all invoices."),
+        ])
+
+        result = run_turn(
+            settings=self.settings,
+            tools=self.tools,
+            message="List all invoices",
+            complete_fn=model,
+        )
+
+        self.assertTrue(result.ok)
+        self.assertEqual(2, len(result.data.trace))
+        for call in result.data.trace:
+            self.assertEqual("list_invoices", call.tool)
+            self.assertEqual(Filters(), call.args)
+            self.assertTrue(call.result.ok)
+        self.assertEqual([r.inv_id for r in self.tools._rows], [r.inv_id for r in result.data.rows])
+
+    def test_validation_error_includes_argument_location(self) -> None:
+        model = ScriptedModel([
+            AssistantMessage(
+                role="assistant",
+                tool_calls=[
+                    _tool_call("bad-loc", "get_document", {"doc_type": "unknown", "doc_id": "X-1"}),
+                ],
+            ),
+            AssistantMessage(role="assistant", content="Invalid document type."),
+        ])
+
+        result = run_turn(
+            settings=self.settings,
+            tools=self.tools,
+            message="Fetch invalid document",
+            complete_fn=model,
+        )
+
+        self.assertTrue(result.ok)
+        self.assertEqual([], result.data.trace)
+        tool_msgs = [m for m in model.seen_messages[1] if m["role"] == "tool"]
+        self.assertEqual(1, len(tool_msgs))
+        payload = json.loads(tool_msgs[0]["content"])
+        self.assertFalse(payload["ok"])
+        self.assertEqual("invalid_input", payload["error"]["code"])
+        self.assertIn("(doc_type)", payload["error"]["message"])
+
     def test_max_steps_must_be_positive(self) -> None:
         with self.assertRaises(ValueError):
             run_turn(

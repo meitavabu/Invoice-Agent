@@ -5,13 +5,14 @@ from concurrent.futures import ThreadPoolExecutor
 import csv
 from datetime import date
 import json
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import threading
 import unittest
 from unittest.mock import patch
 
-from pydantic import ValidationError
+from pydantic import TypeAdapter, ValidationError
 
 from agent.approvals import ApprovalCoordinator, InMemoryDecisionStore
 from agent.models import AssistantMessage, FunctionCall, ToolCall
@@ -38,6 +39,7 @@ from contracts.contract import (
     Session,
     Success,
     Turn,
+    TurnResult,
 )
 from tools.decisions import DecisionStore
 
@@ -909,3 +911,48 @@ class ApprovalTests(unittest.TestCase):
         res = chat_result["res"]
         self.assertTrue(res.ok)
         self.assertEqual("answered", res.data.state)
+
+    def test_chat_returns_model_unavailable_on_missing_api_key_and_unexpected_errors(self):
+        adapter = TypeAdapter(TurnResult)
+
+        # Case 1: default complete() raises ValueError when GROQ_API_KEY is missing.
+        with patch.dict(os.environ, {}, clear=True):
+            coordinator = ApprovalCoordinator(settings=Settings(_env_file=None))
+            session_id = coordinator.new_session().data.session_id
+            missing_key_res = coordinator.chat(
+                Turn(
+                    session_id=session_id,
+                    request_id="chat-missing-key",
+                    model_id="openai/gpt-oss-120b",
+                    message="List invoices",
+                )
+            )
+        adapter.validate_python(missing_key_res)
+        self.assertFalse(missing_key_res.ok)
+        self.assertEqual("model_unavailable", missing_key_res.error.code)
+        self.assertFalse(missing_key_res.error.retryable)
+        self.assertEqual(1, missing_key_res.model_requests)
+
+        # Case 2: injected complete_fn raises an unexpected runtime exception.
+        def _crashing_complete(settings, messages, tools, *, model_id=None, client=None):
+            del settings, messages, tools, model_id, client
+            raise RuntimeError("unexpected crash")
+
+        crash_coordinator = ApprovalCoordinator(
+            settings=_settings(),
+            complete_fn=_crashing_complete,
+        )
+        crash_session = crash_coordinator.new_session().data.session_id
+        crash_res = crash_coordinator.chat(
+            Turn(
+                session_id=crash_session,
+                request_id="chat-crash",
+                model_id="openai/gpt-oss-120b",
+                message="Check INV-2",
+            )
+        )
+        adapter.validate_python(crash_res)
+        self.assertFalse(crash_res.ok)
+        self.assertEqual("model_unavailable", crash_res.error.code)
+        self.assertEqual(1, crash_res.model_requests)
+        self.assertIn("unexpected crash", crash_res.error.message)

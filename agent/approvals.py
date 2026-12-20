@@ -735,6 +735,17 @@ class ApprovalCoordinator:
                 )
             except ProviderError as exc:
                 return _turn_failure(exc.fault, trace=trace, model_requests=model_requests)
+            except Exception as exc:
+                message = str(exc).strip() or "Model request failed unexpectedly."
+                return _turn_failure(
+                    Fault(
+                        code="model_unavailable",
+                        message=message,
+                        retryable=False,
+                    ),
+                    trace=trace,
+                    model_requests=model_requests,
+                )
 
             messages.append(assistant_msg.history_entry())
 

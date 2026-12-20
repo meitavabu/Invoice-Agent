@@ -34,65 +34,6 @@ PO_FIELDS = ("po_id", "supplier", "item", "qty_ordered", "unit_price", "po_date"
 GR_FIELDS = ("gr_id", "po_id", "item", "qty_received", "gr_date")
 INV_FIELDS = ("inv_id", "po_id", "supplier", "item", "qty_billed", "unit_price", "inv_date")
 
-# Documented named edge-case scenarios (all within INV-001..INV-030).
-EDGE_CASE_DOCS: tuple[dict[str, str], ...] = (
-    {
-        "inv_id": "INV-001",
-        "scenario": "matched_baseline",
-        "details": "Clean match against PO-001 and GR-001 (qty=100, unit_price=1000 minor).",
-    },
-    {
-        "inv_id": "INV-002",
-        "scenario": "quantity_excess",
-        "details": "Billed 100 units vs 80 received across GR-002 (PO-002 ordered 100).",
-    },
-    {
-        "inv_id": "INV-003",
-        "scenario": "quantity_excess + price_variance",
-        "details": "Billed 100 vs 80 received and unit_price 1050 vs PO-003 1000 minor.",
-    },
-    {
-        "inv_id": "INV-004",
-        "scenario": "price_variance",
-        "details": "Unit price 1021 vs PO-004 1000 minor (exceeds 2% tolerance).",
-    },
-    {
-        "inv_id": "INV-005",
-        "scenario": "duplicate_invoice",
-        "details": "Duplicate of INV-006 (same supplier, PO-005, and total 100*1000).",
-    },
-    {
-        "inv_id": "INV-006",
-        "scenario": "duplicate_invoice",
-        "details": "Duplicate of INV-005 (same supplier, PO-005, and total 100*1000).",
-    },
-    {
-        "inv_id": "INV-007",
-        "scenario": "missing_po",
-        "details": "References PO-901 which is intentionally absent from purchase_orders.csv.",
-    },
-    {
-        "inv_id": "INV-008",
-        "scenario": "missing_gr",
-        "details": "References PO-008 which has intentionally no rows in goods_receipts.csv.",
-    },
-    {
-        "inv_id": "INV-009",
-        "scenario": "item_mismatch",
-        "details": "Invoice item SKU-B differs from PO-009 item SKU-A.",
-    },
-    {
-        "inv_id": "INV-031",
-        "scenario": "matched_2pct_boundary",
-        "details": "Unit price 1020 vs PO-031 1000 minor (exact 2% boundary, matched).",
-    },
-    {
-        "inv_id": "INV-032",
-        "scenario": "matched_split_receipts",
-        "details": "Billed 100 units matched against two partial receipts (60 + 40 = 100).",
-    },
-)
-
 
 def _write_csv(path: Path, fieldnames: tuple[str, ...], rows: list[dict[str, object]]) -> None:
     """Write rows to CSV with UTF-8 encoding and LF line endings for determinism."""

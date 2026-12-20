@@ -1,4 +1,5 @@
 """Tests for idempotent local decision persistence in decisions.csv."""
+import threading
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -57,11 +58,15 @@ class DecisionsTests(unittest.TestCase):
                 action_id="act-concurrent",
             )
 
-            def _write(_):
+            barrier = threading.Barrier(2)
+
+            def _write():
+                barrier.wait(timeout=5)
                 return record_decision(payload, path=csv_path, valid_inv_ids={"INV-2"})
 
             with ThreadPoolExecutor(max_workers=2) as pool:
-                results = list(pool.map(_write, range(2)))
+                futures = [pool.submit(_write) for _ in range(2)]
+                results = [future.result(timeout=10) for future in futures]
 
             self.assertTrue(all(r.ok for r in results))
             self.assertEqual(results[0].data.decision_id, results[1].data.decision_id)

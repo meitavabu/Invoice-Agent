@@ -35,6 +35,26 @@ def _has_price_variance(expected_minor: int, actual_minor: int) -> bool:
     return 100 * abs(actual_minor - expected_minor) > 2 * expected_minor
 
 
+def _quantity_excess_gap(
+    inv: Invoice,
+    inv_key: DocKey,
+    matching_receipts: list[Receipt],
+) -> Gap | None:
+    """Return a quantity_excess gap when billed quantity exceeds received quantity."""
+    total_received = sum(gr.qty_received for gr in matching_receipts)
+    if inv.qty_billed <= total_received:
+        return None
+    gr_keys = [DocKey(doc_type="gr", doc_id=gr.gr_id) for gr in matching_receipts]
+    return Gap(
+        kind="quantity_excess",
+        field="qty_billed",
+        expected=total_received,
+        actual=inv.qty_billed,
+        unit="items",
+        sources=[inv_key, *gr_keys],
+    )
+
+
 class InvoiceMatcher:
     """In-memory deterministic matcher indexed over invoices, POs, and receipts."""
 
@@ -73,6 +93,7 @@ class InvoiceMatcher:
         gaps: list[Gap] = []
 
         po = self._pos_by_id.get(inv.po_id)
+        po_receipts = self._receipts_by_po.get(inv.po_id, [])
         if po is None:
             gaps.append(
                 Gap(
@@ -84,11 +105,17 @@ class InvoiceMatcher:
                     sources=[inv_key],
                 )
             )
+            for gr in po_receipts:
+                documents.append(DocKey(doc_type="gr", doc_id=gr.gr_id))
+            matching_receipts = [gr for gr in po_receipts if gr.item == inv.item]
+            if matching_receipts:
+                qty_gap = _quantity_excess_gap(inv, inv_key, matching_receipts)
+                if qty_gap is not None:
+                    gaps.append(qty_gap)
         else:
             po_key = DocKey(doc_type="po", doc_id=po.po_id)
             documents.append(po_key)
 
-            po_receipts = self._receipts_by_po.get(po.po_id, [])
             matching_receipts = [gr for gr in po_receipts if gr.item == po.item]
             for gr in po_receipts:
                 documents.append(DocKey(doc_type="gr", doc_id=gr.gr_id))
@@ -105,19 +132,9 @@ class InvoiceMatcher:
                     )
                 )
             elif matching_receipts:
-                total_received = sum(gr.qty_received for gr in matching_receipts)
-                if inv.qty_billed > total_received:
-                    gr_keys = [DocKey(doc_type="gr", doc_id=gr.gr_id) for gr in matching_receipts]
-                    gaps.append(
-                        Gap(
-                            kind="quantity_excess",
-                            field="qty_billed",
-                            expected=total_received,
-                            actual=inv.qty_billed,
-                            unit="items",
-                            sources=[inv_key, *gr_keys],
-                        )
-                    )
+                qty_gap = _quantity_excess_gap(inv, inv_key, matching_receipts)
+                if qty_gap is not None:
+                    gaps.append(qty_gap)
 
             if _has_price_variance(po.unit_price_minor, inv.unit_price_minor):
                 gaps.append(

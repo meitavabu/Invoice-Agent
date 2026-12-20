@@ -120,7 +120,7 @@ class InvoiceMatcher:
             for gr in po_receipts:
                 documents.append(DocKey(doc_type="gr", doc_id=gr.gr_id))
 
-            if not po_receipts:
+            if not matching_receipts:
                 gaps.append(
                     Gap(
                         kind="missing_gr",
@@ -131,7 +131,7 @@ class InvoiceMatcher:
                         sources=[inv_key, po_key],
                     )
                 )
-            elif matching_receipts:
+            else:
                 qty_gap = _quantity_excess_gap(inv, inv_key, matching_receipts)
                 if qty_gap is not None:
                     gaps.append(qty_gap)

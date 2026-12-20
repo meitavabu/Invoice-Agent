@@ -10,7 +10,7 @@ from pydantic import ValidationError
 
 from agent import check_models
 from agent.check_models import TOOL
-from agent.models import ProviderError, complete, list_models, probe_models
+from agent.models import ModelCheckResult, ProviderError, complete, list_models, probe_models
 from agent.settings import Settings
 from contracts.contract import InvoiceKey, ModelOption
 
@@ -239,3 +239,58 @@ class ModelTests(unittest.TestCase):
             exit_code = check_models.main()
         self.assertEqual(exit_code, 2)
         self.assertIn("GROQ_API_KEY", stderr.getvalue())
+
+    def test_check_models_main_all_pass_returns_0(self):
+        settings = Settings(_env_file=None, groq_api_key="fixture-key")
+        stdout = io.StringIO()
+        results = [
+            ModelCheckResult(model_id=settings.primary_model, successes=1, attempts=1),
+            ModelCheckResult(model_id=settings.comparison_model, successes=1, attempts=1),
+        ]
+        with (
+            patch("agent.check_models.Settings", return_value=settings),
+            patch("agent.check_models.probe_models", return_value=results) as mock_probe,
+            patch("sys.stdout", stdout),
+        ):
+            exit_code = check_models.main()
+
+        self.assertEqual(exit_code, 0)
+        mock_probe.assert_called_once_with(
+            settings,
+            [{"role": "user", "content": "בדוק את חשבונית INV-2 בעזרת הכלי match_invoice."}],
+            [TOOL],
+            check_models._matches_inv2,
+        )
+        self.assertEqual(
+            stdout.getvalue().splitlines(),
+            [f"{settings.primary_model} 1/1", f"{settings.comparison_model} 1/1"],
+        )
+
+    def test_check_models_main_partial_failure_returns_1(self):
+        settings = Settings(_env_file=None, groq_api_key="fixture-key")
+        cases = [
+            ("Invalid tool arguments.", "Invalid tool arguments."),
+            (None, "Tool check failed."),
+        ]
+        for error, expected in cases:
+            with self.subTest(error=error):
+                stdout = io.StringIO()
+                results = [
+                    ModelCheckResult(model_id=settings.primary_model, successes=1, attempts=1),
+                    ModelCheckResult(model_id=settings.comparison_model, successes=0, attempts=1, error=error),
+                ]
+                with (
+                    patch("agent.check_models.Settings", return_value=settings),
+                    patch("agent.check_models.probe_models", return_value=results),
+                    patch("sys.stdout", stdout),
+                ):
+                    exit_code = check_models.main()
+
+                self.assertEqual(exit_code, 1)
+                self.assertEqual(
+                    stdout.getvalue().splitlines(),
+                    [
+                        f"{settings.primary_model} 1/1",
+                        f"{settings.comparison_model} 0/1 {expected}",
+                    ],
+                )

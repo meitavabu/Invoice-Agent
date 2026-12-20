@@ -568,6 +568,8 @@ class AppService:
                         data=answer.model_copy(update={"pending": pending}),
                     )
 
+            if not turn_result.ok and turn_result.error.retryable:
+                return turn_result
             return self._cache(session, validated.request_id, fingerprint, turn_result)
 
     def propose(self, args: Propose) -> Result[Pending]:

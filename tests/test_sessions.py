@@ -469,3 +469,79 @@ class SessionServiceTests(unittest.TestCase):
         self.assertEqual("not_found", res_fail.error.code)
         self.assertEqual(executed_trace, res_fail.trace)
         self.assertEqual(1, res_fail.model_requests)
+
+    def test_chat_retryable_failure_not_cached_for_same_request_id(self):
+        retryable_calls = 0
+        permanent_calls = 0
+
+        def flaky_handler(turn, history, tools, settings, active_inv_id):
+            nonlocal retryable_calls, permanent_calls
+            if turn.message == "permanent":
+                permanent_calls += 1
+                return TurnFailure(
+                    ok=False,
+                    error=Fault(code="step_limit", message="Step limit exceeded", retryable=False),
+                    trace=[],
+                    model_requests=1,
+                )
+            retryable_calls += 1
+            if retryable_calls == 1:
+                return TurnFailure(
+                    ok=False,
+                    error=Fault(code="rate_limited", message="Rate limit reached", retryable=True),
+                    trace=[],
+                    model_requests=1,
+                )
+            return Success[Answer](
+                ok=True,
+                data=Answer(
+                    state="answered",
+                    text="Retry succeeded",
+                    rows=[],
+                    matches=[],
+                    documents=[],
+                    trace=[],
+                    model_requests=1,
+                    pending=None,
+                ),
+            )
+
+        app = self._offline_app(chat_handler=flaky_handler)
+        s1 = app.new_session(Empty()).data.session_id
+        model_id = app.list_models(Empty()).data[0].model_id
+
+        retry_turn = Turn(
+            session_id=s1,
+            request_id="req-retry-chat",
+            model_id=model_id,
+            message="Check INV-2",
+            selected_inv_id="INV-2",
+        )
+        first = app.chat(retry_turn)
+        self.assertIsInstance(first, TurnFailure)
+        self.assertEqual("rate_limited", first.error.code)
+        self.assertTrue(first.error.retryable)
+
+        second = app.chat(retry_turn)
+        self.assertTrue(second.ok)
+        self.assertEqual("Retry succeeded", second.data.text)
+
+        third = app.chat(retry_turn)
+        self.assertTrue(third.ok)
+        self.assertEqual(second, third)
+        self.assertEqual(2, retryable_calls)
+
+        # Non-retryable TurnFailure is cached on replay with the same request_id.
+        permanent_turn = Turn(
+            session_id=s1,
+            request_id="req-permanent-fail",
+            model_id=model_id,
+            message="permanent",
+            selected_inv_id="INV-2",
+        )
+        perm_first = app.chat(permanent_turn)
+        perm_second = app.chat(permanent_turn)
+        self.assertIsInstance(perm_first, TurnFailure)
+        self.assertFalse(perm_first.error.retryable)
+        self.assertEqual(perm_first, perm_second)
+        self.assertEqual(1, permanent_calls)

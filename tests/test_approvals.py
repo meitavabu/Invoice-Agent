@@ -762,3 +762,76 @@ class ApprovalTests(unittest.TestCase):
             self.assertFalse(stale_after_reset.ok)
             self.assertEqual("stale_action", stale_after_reset.error.code)
             self.assertEqual(snapshot, csv_path.read_bytes())
+
+    def test_restart_against_persisted_decision_store_generates_unique_action_ids(self):
+        with TemporaryDirectory() as tmp:
+            csv_path = Path(tmp) / "decisions.csv"
+            valid_ids = {"INV-1", "INV-2"}
+
+            first_store = DecisionStore(path=csv_path, valid_inv_ids=valid_ids)
+            first_coordinator = ApprovalCoordinator(decision_store=first_store, settings=_settings())
+            s1 = first_coordinator.new_session().data.session_id
+            prop_1 = first_coordinator.propose(
+                Propose(
+                    session_id=s1,
+                    request_id="prop-1",
+                    draft=Draft(inv_id="INV-2", decision="hold", reason="Billed 100 vs received 80"),
+                )
+            ).data
+            res_1 = first_coordinator.resolve(
+                Resolve(
+                    session_id=s1,
+                    request_id="confirm-1",
+                    action_id=prop_1.action_id,
+                    choice="confirm",
+                )
+            )
+            self.assertTrue(res_1.ok)
+            self.assertEqual("DEC-1", res_1.data.call.result.data.decision_id)
+
+            # Simulate restart with fresh coordinator and store over the same CSV.
+            second_store = DecisionStore(path=csv_path, valid_inv_ids=valid_ids)
+            second_coordinator = ApprovalCoordinator(decision_store=second_store, settings=_settings())
+            s2 = second_coordinator.new_session().data.session_id
+
+            prop_2 = second_coordinator.propose(
+                Propose(
+                    session_id=s2,
+                    request_id="prop-2",
+                    draft=Draft(inv_id="INV-1", decision="approve", reason="Matched cleanly"),
+                )
+            ).data
+            self.assertNotEqual(prop_1.action_id, prop_2.action_id)
+            res_2 = second_coordinator.resolve(
+                Resolve(
+                    session_id=s2,
+                    request_id="confirm-2",
+                    action_id=prop_2.action_id,
+                    choice="confirm",
+                )
+            )
+            self.assertTrue(res_2.ok)
+            self.assertEqual("DEC-2", res_2.data.call.result.data.decision_id)
+
+            prop_3 = second_coordinator.propose(
+                Propose(
+                    session_id=s2,
+                    request_id="prop-3",
+                    draft=Draft(inv_id="INV-2", decision="hold", reason="Billed 100 vs received 80"),
+                )
+            ).data
+            self.assertNotIn(prop_3.action_id, {prop_1.action_id, prop_2.action_id})
+            res_3 = second_coordinator.resolve(
+                Resolve(
+                    session_id=s2,
+                    request_id="confirm-3",
+                    action_id=prop_3.action_id,
+                    choice="confirm",
+                )
+            )
+            self.assertTrue(res_3.ok)
+            self.assertEqual("DEC-3", res_3.data.call.result.data.decision_id)
+
+            reopened = DecisionStore(path=csv_path).list_decisions()
+            self.assertEqual(["DEC-1", "DEC-2", "DEC-3"], [row.decision_id for row in reopened])
+            self.assertEqual(3, len({row.action_id for row in reopened}))

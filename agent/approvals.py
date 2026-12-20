@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 import json
 from threading import RLock
 from typing import Any, Literal, Protocol
+from uuid import uuid4
 
 from pydantic import TypeAdapter, ValidationError
 
@@ -295,7 +296,6 @@ class ApprovalCoordinator:
         self._sessions: dict[str, _SessionState] = {}
         self._actions: dict[str, _ActionRecord] = {}
         self._next_session = 1
-        self._next_action = 1
         self._lock = RLock()
 
     def _allocate_session(self) -> _SessionState:
@@ -306,8 +306,9 @@ class ApprovalCoordinator:
         return state
 
     def _allocate_action_id(self) -> str:
-        action_id = f"act-{self._next_action}"
-        self._next_action += 1
+        action_id = f"act-{uuid4().hex[:12]}"
+        while action_id in self._actions:
+            action_id = f"act-{uuid4().hex[:12]}"
         return action_id
 
     def _register_pending(self, session: _SessionState, draft: Draft) -> Pending:

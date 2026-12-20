@@ -10,6 +10,7 @@ from pydantic import SecretStr, TypeAdapter, ValidationError
 
 from agent.models import AssistantMessage, FunctionCall, ProviderError, ToolCall
 from agent.policy import (
+    CLARIFY_INVOICE_TEXT,
     NO_ANSWER_MOTIVE_TEXT,
     POLICY_SYSTEM_PROMPT,
     asks_unanswerable_motive,
@@ -228,6 +229,57 @@ class AgentErrorsPolicyTests(unittest.TestCase):
         self.assertEqual(1, result.data.model_requests)
         self.assertEqual([], result.data.trace)
         self.assertTrue(asks_unanswerable_motive("למה הספק העלה מחיר?"))
+
+    def test_answered_prefix_cannot_bypass_motive_or_clarify_guards(self) -> None:
+        motive_model = _ScriptedModel([
+            AssistantMessage(
+                role="assistant",
+                content="[answered] The supplier probably raised prices due to shipping.",
+            ),
+        ])
+        motive_result = run_turn_with_policy(
+            settings=self.settings,
+            tools=self.tools,
+            message="למה הספק העלה מחיר?",
+            selected_inv_id="INV-2",
+            complete_fn=motive_model,
+        )
+        self.assertTrue(motive_result.ok)
+        self.assertEqual("no_answer", motive_result.data.state)
+        self.assertEqual(NO_ANSWER_MOTIVE_TEXT, motive_result.data.text)
+
+        clarify_model = _ScriptedModel([
+            AssistantMessage(
+                role="assistant",
+                content="[answered] INV-1 looks matched.",
+            ),
+        ])
+        clarify_result = run_turn_with_policy(
+            settings=self.settings,
+            tools=self.tools,
+            message="בדוק אותה",
+            complete_fn=clarify_model,
+        )
+        self.assertTrue(clarify_result.ok)
+        self.assertEqual("clarify", clarify_result.data.state)
+        self.assertEqual(CLARIFY_INVOICE_TEXT, clarify_result.data.text)
+
+        valid_model = _ScriptedModel([
+            AssistantMessage(
+                role="assistant",
+                content="[answered] INV-2 is blocked.",
+            ),
+        ])
+        valid_result = run_turn_with_policy(
+            settings=self.settings,
+            tools=self.tools,
+            message="Check INV-2",
+            selected_inv_id="INV-2",
+            complete_fn=valid_model,
+        )
+        self.assertTrue(valid_result.ok)
+        self.assertEqual("answered", valid_result.data.state)
+        self.assertEqual("INV-2 is blocked.", valid_result.data.text)
 
     def test_http_429_maps_to_rate_limited_and_preserves_trace_and_attempts(self) -> None:
         calls = {"count": 0}

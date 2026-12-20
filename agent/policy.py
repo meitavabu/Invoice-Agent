@@ -338,34 +338,37 @@ def classify_answer_state(
     trace: list[Call] | None = None,
 ) -> tuple[Literal["answered", "clarify", "no_answer"], str]:
     """Classify a final text reply into answered, clarify, or no_answer."""
+    explicit_state: str | None = None
+    cleaned = answer_text.strip()
     match = _STATE_PREFIX_RE.match(answer_text)
     if match:
-        state = match.group(1).lower()
+        explicit_state = match.group(1).lower()
         cleaned = answer_text[match.end():].strip()
-        if state == "clarify":
+        if explicit_state == "clarify":
             return "clarify", cleaned or CLARIFY_INVOICE_TEXT
-        if state == "no_answer":
+        if explicit_state == "no_answer":
             return "no_answer", cleaned or NO_ANSWER_MOTIVE_TEXT
-        if state == "answered" and cleaned:
-            return "answered", cleaned
 
-    lowered = answer_text.casefold()
+    lowered = cleaned.casefold()
     if needs_clarification(message, selected_inv_id=selected_inv_id, history=history):
-        if trace:
+        if trace or explicit_state == "answered":
             return "clarify", CLARIFY_INVOICE_TEXT
-        return "clarify", answer_text.strip() or CLARIFY_INVOICE_TEXT
+        return "clarify", cleaned or CLARIFY_INVOICE_TEXT
 
     if asks_unanswerable_motive(message):
         if any(marker in lowered for marker in _NO_ANSWER_TEXT_MARKERS):
-            return "no_answer", answer_text.strip()
+            return "no_answer", cleaned
         return "no_answer", NO_ANSWER_MOTIVE_TEXT
 
-    if any(marker in lowered for marker in _CLARIFY_TEXT_MARKERS) and not trace:
-        return "clarify", answer_text.strip()
-    if any(marker in lowered for marker in _NO_ANSWER_TEXT_MARKERS) and not trace:
-        return "no_answer", answer_text.strip()
+    if explicit_state == "answered" and cleaned:
+        return "answered", cleaned
 
-    return "answered", answer_text.strip()
+    if any(marker in lowered for marker in _CLARIFY_TEXT_MARKERS) and not trace:
+        return "clarify", cleaned
+    if any(marker in lowered for marker in _NO_ANSWER_TEXT_MARKERS) and not trace:
+        return "no_answer", cleaned
+
+    return "answered", cleaned or answer_text.strip()
 
 
 class _SafeToolsProxy:

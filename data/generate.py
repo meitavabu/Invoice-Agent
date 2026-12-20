@@ -144,12 +144,8 @@ def generate_dataset(
             )
             gr_seq += 1
 
-    # Build 120 invoices: INV-002..INV-030 (29) + INV-005/006 duplicate pair = 30 discrepant (25%).
-    # Note: INV-001 is clean matched; INV-002..INV-030 are 29 invoices, plus let's make INV-030
-    # discrepant and add one more or use INV-002..INV-031? Let's keep INV-001 clean and make
-    # INV-002..INV-030 (29) + INV-060 (1) = 30, OR even cleaner: INV-002..INV-031? No, keep
-    # INV-031/032 as documented matched boundary cases and make INV-060 a duplicate of INV-059?
-    # Better: make INV-002..INV-030 (29) + INV-033 (1) -> 30 discrepant out of 120 (exact 25%).
+    # Allocate 30 discrepant invoices (INV-002..INV-030 plus INV-033 = 25% of default 120);
+    # INV-001 is the clean baseline and INV-031/INV-032 are matched boundary cases.
     invoices: list[dict[str, object]] = []
     missing_po_map = {"INV-007": "PO-901", "INV-013": "PO-902", "INV-021": "PO-903", "INV-029": "PO-904"}
     dup_pair_map = {

@@ -533,11 +533,17 @@ class AppService:
             if cached_result is not None:
                 return cached_result
             if not session.active:
-                return _turn_failure(Fault(
-                    code="not_found",
-                    message=f"Session '{validated.session_id}' is no longer active.",
-                    retryable=False,
-                ))
+                executed_trace = turn_result.data.trace if turn_result.ok else turn_result.trace
+                executed_requests = turn_result.data.model_requests if turn_result.ok else turn_result.model_requests
+                return _turn_failure(
+                    Fault(
+                        code="not_found",
+                        message=f"Session '{validated.session_id}' is no longer active.",
+                        retryable=False,
+                    ),
+                    trace=executed_trace,
+                    model_requests=executed_requests,
+                )
 
             if turn_result.ok:
                 answer = turn_result.data

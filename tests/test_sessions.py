@@ -17,6 +17,7 @@ from contracts.contract import (
     Answer,
     App,
     Command,
+    DocCall,
     DocKey,
     Draft,
     Empty,
@@ -404,3 +405,67 @@ class SessionServiceTests(unittest.TestCase):
         self.assertIsInstance(bad_model, TurnFailure)
         self.assertEqual("invalid_input", bad_model.error.code)
         self.assertEqual(0, bad_model.model_requests)
+
+    def test_chat_concurrent_reset_preserves_trace_and_model_requests(self):
+        doc_key = DocKey(doc_type="invoice", doc_id="INV-2")
+        app_holder: list[AppService] = []
+        mode = "success"
+        executed_trace: list[DocCall] = []
+
+        def resetting_handler(turn, history, tools, settings, active_inv_id):
+            doc_res = tools.get_document(doc_key)
+            call = DocCall(tool="get_document", args=doc_key, result=doc_res)
+            executed_trace.clear()
+            executed_trace.append(call)
+            app_holder[0].reset_session(Command(session_id=turn.session_id, request_id=f"reset-{turn.request_id}"))
+            if mode == "success":
+                return Success[Answer](
+                    ok=True,
+                    data=Answer(
+                        state="answered",
+                        text="Checked INV-2",
+                        rows=[],
+                        matches=[],
+                        documents=[doc_res.data] if doc_res.ok else [],
+                        trace=[call],
+                        model_requests=2,
+                        pending=None,
+                    ),
+                )
+            return TurnFailure(
+                ok=False,
+                error=Fault(code="rate_limited", message="Provider rate limited", retryable=True),
+                trace=[call],
+                model_requests=1,
+            )
+
+        app = self._offline_app(chat_handler=resetting_handler)
+        app_holder.append(app)
+        model_id = app.list_models(Empty()).data[0].model_id
+
+        s1 = app.new_session(Empty()).data.session_id
+        res_ok = app.chat(Turn(
+            session_id=s1,
+            request_id="req-reset-ok",
+            model_id=model_id,
+            message="Check INV-2",
+            selected_inv_id="INV-2",
+        ))
+        self.assertIsInstance(res_ok, TurnFailure)
+        self.assertEqual("not_found", res_ok.error.code)
+        self.assertEqual(executed_trace, res_ok.trace)
+        self.assertEqual(2, res_ok.model_requests)
+
+        mode = "failure"
+        s2 = app.new_session(Empty()).data.session_id
+        res_fail = app.chat(Turn(
+            session_id=s2,
+            request_id="req-reset-fail",
+            model_id=model_id,
+            message="Check INV-2",
+            selected_inv_id="INV-2",
+        ))
+        self.assertIsInstance(res_fail, TurnFailure)
+        self.assertEqual("not_found", res_fail.error.code)
+        self.assertEqual(executed_trace, res_fail.trace)
+        self.assertEqual(1, res_fail.model_requests)

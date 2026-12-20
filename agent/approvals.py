@@ -148,10 +148,22 @@ def _tool_error_message(call_id: str, name: str, fault: Fault) -> dict[str, Any]
     }
 
 
-def _confirmation_prompt(pending: Pending) -> str:
-    return (
+def _confirmation_prompt(
+    pending: Pending,
+    deferred: list[Draft] | None = None,
+) -> str:
+    base = (
         f"Confirm {pending.decision} decision for invoice {pending.inv_id}? "
         f"Reason: {pending.reason} (action {pending.action_id})."
+    )
+    if not deferred:
+        return base
+    deferred_summary = ", ".join(
+        f"{item.decision} for {item.inv_id}" for item in deferred
+    )
+    return (
+        f"{base} Only one decision can be confirmed at a time; "
+        f"deferred proposal(s) requiring separate confirmation: {deferred_summary}."
     )
 
 
@@ -799,36 +811,29 @@ class ApprovalCoordinator:
 
             if write_calls:
                 selected_draft: Draft | None = None
+                deferred_drafts: list[Draft] = []
                 tool_errors: list[dict[str, Any]] = []
                 for write_call in write_calls:
                     draft, draft_fault = _parse_draft(
                         write_call.function.arguments,
                         default_inv_id=turn.selected_inv_id,
                     )
-                    if draft is not None and selected_draft is None:
-                        selected_draft = draft
-                    elif draft_fault is not None:
+                    if draft is not None:
+                        if selected_draft is None:
+                            selected_draft = draft
+                        else:
+                            deferred_drafts.append(draft)
+                    else:
+                        assert draft_fault is not None
                         tool_errors.append(
                             _tool_error_message(write_call.id, write_call.function.name, draft_fault)
-                        )
-                    else:
-                        tool_errors.append(
-                            _tool_error_message(
-                                write_call.id,
-                                write_call.function.name,
-                                Fault(
-                                    code="conflict",
-                                    message="Only one decision proposal may be active per turn.",
-                                    retryable=False,
-                                ),
-                            )
                         )
                 if selected_draft is None:
                     messages.extend(tool_errors)
                     continue
 
                 pending = self._register_pending(session, selected_draft)
-                prompt = _confirmation_prompt(pending)
+                prompt = _confirmation_prompt(pending, deferred_drafts)
                 session.history.append({"role": "user", "content": user_content})
                 session.history.append({"role": "assistant", "content": prompt})
                 return self._cache(

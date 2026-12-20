@@ -956,3 +956,83 @@ class ApprovalTests(unittest.TestCase):
         self.assertEqual("model_unavailable", crash_res.error.code)
         self.assertEqual(1, crash_res.model_requests)
         self.assertIn("unexpected crash", crash_res.error.message)
+
+    def test_multiple_write_calls_in_one_turn_defers_extra_proposals(self):
+        store = InMemoryDecisionStore(valid_inv_ids={"INV-2", "INV-3"})
+        model = _ScriptedModel(
+            [
+                AssistantMessage(
+                    role="assistant",
+                    content=None,
+                    tool_calls=[
+                        ToolCall(
+                            id="call-write-1",
+                            type="function",
+                            function=FunctionCall(
+                                name="record_decision",
+                                arguments=json.dumps(
+                                    {
+                                        "inv_id": "INV-2",
+                                        "decision": "hold",
+                                        "reason": "Billed 100 vs received 80",
+                                    }
+                                ),
+                            ),
+                        ),
+                        ToolCall(
+                            id="call-write-2",
+                            type="function",
+                            function=FunctionCall(
+                                name="record_decision",
+                                arguments=json.dumps(
+                                    {
+                                        "inv_id": "INV-3",
+                                        "decision": "reject",
+                                        "reason": "Price variance",
+                                    }
+                                ),
+                            ),
+                        ),
+                    ],
+                )
+            ]
+        )
+        coordinator = ApprovalCoordinator(
+            decision_store=store,
+            settings=_settings(),
+            complete_fn=model,
+        )
+        session_id = coordinator.new_session().data.session_id
+
+        turn_res = coordinator.chat(
+            Turn(
+                session_id=session_id,
+                request_id="chat-multi-write",
+                model_id="openai/gpt-oss-120b",
+                message="Hold INV-2 and reject INV-3.",
+            )
+        )
+        self.assertTrue(turn_res.ok)
+        self.assertEqual("awaiting_confirmation", turn_res.data.state)
+        self.assertIsNotNone(turn_res.data.pending)
+        self.assertEqual("INV-2", turn_res.data.pending.inv_id)
+        self.assertEqual("hold", turn_res.data.pending.decision)
+        self.assertEqual([], turn_res.data.trace)
+        self.assertEqual([], store.list_decisions())
+        self.assertIn("INV-3", turn_res.data.text)
+        self.assertIn("reject", turn_res.data.text)
+        self.assertIn("separate confirmation", turn_res.data.text)
+
+        confirm = coordinator.resolve(
+            Resolve(
+                session_id=session_id,
+                request_id="confirm-inv2",
+                action_id=turn_res.data.pending.action_id,
+                choice="confirm",
+            )
+        )
+        self.assertTrue(confirm.ok)
+        self.assertEqual("recorded", confirm.data.state)
+        saved = store.list_decisions()
+        self.assertEqual(1, len(saved))
+        self.assertEqual("INV-2", saved[0].inv_id)

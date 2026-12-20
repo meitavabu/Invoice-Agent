@@ -117,6 +117,26 @@ class _StubReadTools:
         raise AssertionError("Tools.record_decision must not be called by ApprovalCoordinator when separated")
 
 
+class _FailingReadTools:
+    """Read tools double that raises OSError on every read operation."""
+
+    def list_invoices(self, args: Filters) -> Result[list[Row]]:
+        del args
+        raise OSError("storage unavailable")
+
+    def get_document(self, args: DocKey) -> Result[Document]:
+        del args
+        raise OSError("storage unavailable")
+
+    def match_invoice(self, args: InvoiceKey) -> Result[Match]:
+        del args
+        raise OSError("storage unavailable")
+
+    def record_decision(self, args: RecordInput) -> Result[Recorded]:
+        del args
+        raise AssertionError("record_decision must not be called")
+
+
 class _ScriptedModel:
     """Deterministic complete_fn double returning scripted AssistantMessage steps."""
 
@@ -1036,3 +1056,72 @@ class ApprovalTests(unittest.TestCase):
         saved = store.list_decisions()
         self.assertEqual(1, len(saved))
         self.assertEqual("INV-2", saved[0].inv_id)
+
+    def test_read_tool_exceptions_record_tool_failed_in_trace_and_notify_model(self):
+        model = _ScriptedModel(
+            [
+                AssistantMessage(
+                    role="assistant",
+                    content=None,
+                    tool_calls=[
+                        ToolCall(
+                            id="call-list",
+                            type="function",
+                            function=FunctionCall(name="list_invoices", arguments="{}"),
+                        ),
+                        ToolCall(
+                            id="call-doc",
+                            type="function",
+                            function=FunctionCall(
+                                name="get_document",
+                                arguments=json.dumps({"doc_type": "invoice", "doc_id": "INV-2"}),
+                            ),
+                        ),
+                        ToolCall(
+                            id="call-match",
+                            type="function",
+                            function=FunctionCall(
+                                name="match_invoice",
+                                arguments=json.dumps({"inv_id": "INV-2"}),
+                            ),
+                        ),
+                    ],
+                ),
+                AssistantMessage(
+                    role="assistant",
+                    content="Could not read invoice data due to a tool error.",
+                ),
+            ]
+        )
+        coordinator = ApprovalCoordinator(
+            tools=_FailingReadTools(),
+            settings=_settings(),
+            complete_fn=model,
+        )
+        session_id = coordinator.new_session().data.session_id
+
+        turn_res = coordinator.chat(
+            Turn(
+                session_id=session_id,
+                request_id="chat-failing-reads",
+                model_id="openai/gpt-oss-120b",
+                message="Inspect INV-2.",
+            )
+        )
+        self.assertTrue(turn_res.ok)
+        self.assertEqual("answered", turn_res.data.state)
+        self.assertEqual(
+            ["list_invoices", "get_document", "match_invoice"],
+            [call.tool for call in turn_res.data.trace],
+        )
+        for call in turn_res.data.trace:
+            self.assertFalse(call.result.ok)
+            self.assertEqual("tool_failed", call.result.error.code)
+            self.assertTrue(call.result.error.retryable)
+
+        tool_messages = [msg for msg in model.calls[1] if msg.get("role") == "tool"]
+        self.assertEqual(3, len(tool_messages))
+        for msg in tool_messages:
+            payload = json.loads(msg["content"])
+            self.assertFalse(payload["ok"])
+            self.assertEqual("tool_failed", payload["error"]["code"])

@@ -1,7 +1,7 @@
 """Session-bound decision proposal and explicit user confirmation coordinator."""
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 import json
@@ -114,6 +114,19 @@ def _validate(schema: Any, raw: Any) -> tuple[Any | None, Fault | None]:
 
 def _fault_result(fault: Fault) -> Failed:
     return Failed(ok=False, error=fault)
+
+
+def _invoke_read_tool(name: str, fn: Callable[[Any], Any], args: Any) -> Any:
+    try:
+        return fn(args)
+    except Exception as exc:
+        return _fault_result(
+            Fault(
+                code="tool_failed",
+                message=f"Tool '{name}' failed: {exc}",
+                retryable=True,
+            )
+        )
 
 
 def _turn_failure(
@@ -876,7 +889,8 @@ class ApprovalCoordinator:
         name = tool_call.function.name
         raw_args = tool_call.function.arguments
 
-        if self._tools is None:
+        tools = self._tools
+        if tools is None:
             return _tool_error_message(
                 tool_call.id,
                 name,
@@ -900,7 +914,7 @@ class ApprovalCoordinator:
                         retryable=False,
                     ),
                 )
-            result = self._tools.list_invoices(args)
+            result = _invoke_read_tool(name, tools.list_invoices, args)
             trace.append(ListCall(tool="list_invoices", args=args, result=result))
             if result.ok:
                 for row in result.data:
@@ -925,7 +939,7 @@ class ApprovalCoordinator:
                         retryable=False,
                     ),
                 )
-            result = self._tools.get_document(args)
+            result = _invoke_read_tool(name, tools.get_document, args)
             trace.append(DocCall(tool="get_document", args=args, result=result))
             if result.ok:
                 docs_by_key[_doc_key(result.data)] = result.data
@@ -949,7 +963,7 @@ class ApprovalCoordinator:
                         retryable=False,
                     ),
                 )
-            result = self._tools.match_invoice(args)
+            result = _invoke_read_tool(name, tools.match_invoice, args)
             trace.append(MatchCall(tool="match_invoice", args=args, result=result))
             if result.ok:
                 matches_by_id[result.data.inv_id] = result.data

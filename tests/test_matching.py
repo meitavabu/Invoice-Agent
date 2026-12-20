@@ -234,6 +234,143 @@ class MatchingTests(unittest.TestCase):
             [g.kind for g in res_multi.data.gaps],
         )
 
+    def test_mismatched_item_receipts(self):
+        # All GRs mismatch PO item -> report missing_gr + item_mismatch (no quantity_excess)
+        res_all_mismatch = match_invoice(
+            InvoiceKey(inv_id="INV-1"),
+            invoices=[_inv("INV-1", po_id="PO-1", item="SKU-A", qty_billed=100)],
+            purchase_orders=[_po("PO-1", item="SKU-A")],
+            receipts=[_gr("GR-1", po_id="PO-1", item="SKU-B", qty_received=100)],
+        )
+        self.assertTrue(res_all_mismatch.ok)
+        self.assertEqual("blocked", res_all_mismatch.data.status)
+        self.assertEqual(
+            ["missing_gr", "item_mismatch"],
+            [g.kind for g in res_all_mismatch.data.gaps],
+        )
+        missing_gr_gap, mismatch_gap = res_all_mismatch.data.gaps
+        self.assertEqual("PO-1", missing_gr_gap.expected)
+        self.assertIsNone(missing_gr_gap.actual)
+        self.assertEqual(
+            [("invoice", "INV-1"), ("po", "PO-1")],
+            [(s.doc_type, s.doc_id) for s in missing_gr_gap.sources],
+        )
+        self.assertEqual("SKU-A", mismatch_gap.expected)
+        self.assertEqual("SKU-B", mismatch_gap.actual)
+        self.assertEqual(
+            [("gr", "GR-1"), ("po", "PO-1")],
+            [(s.doc_type, s.doc_id) for s in mismatch_gap.sources],
+        )
+        self.assertEqual(
+            [("invoice", "INV-1"), ("po", "PO-1"), ("gr", "GR-1")],
+            [(d.doc_type, d.doc_id) for d in res_all_mismatch.data.documents],
+        )
+
+        # Mismatched GR alongside a matching GR -> quantity_excess uses matching GR only, no missing_gr
+        res_mixed = match_invoice(
+            InvoiceKey(inv_id="INV-1"),
+            invoices=[_inv("INV-1", po_id="PO-1", item="SKU-A", qty_billed=100)],
+            purchase_orders=[_po("PO-1", item="SKU-A")],
+            receipts=[
+                _gr("GR-1", po_id="PO-1", item="SKU-A", qty_received=80),
+                _gr("GR-2", po_id="PO-1", item="SKU-B", qty_received=50),
+            ],
+        )
+        self.assertTrue(res_mixed.ok)
+        self.assertEqual("blocked", res_mixed.data.status)
+        self.assertEqual(
+            ["quantity_excess", "item_mismatch"],
+            [g.kind for g in res_mixed.data.gaps],
+        )
+        qty_gap, gr_mismatch_gap = res_mixed.data.gaps
+        self.assertEqual(80, qty_gap.expected)
+        self.assertEqual(100, qty_gap.actual)
+        self.assertEqual(
+            [("invoice", "INV-1"), ("gr", "GR-1")],
+            [(s.doc_type, s.doc_id) for s in qty_gap.sources],
+        )
+        self.assertEqual("SKU-A", gr_mismatch_gap.expected)
+        self.assertEqual("SKU-B", gr_mismatch_gap.actual)
+        self.assertEqual(
+            [("gr", "GR-2"), ("po", "PO-1")],
+            [(s.doc_type, s.doc_id) for s in gr_mismatch_gap.sources],
+        )
+        self.assertEqual(
+            [("invoice", "INV-1"), ("po", "PO-1"), ("gr", "GR-1"), ("gr", "GR-2")],
+            [(d.doc_type, d.doc_id) for d in res_mixed.data.documents],
+        )
+
+    def test_missing_po_with_receipts_and_duplicate_invoice(self):
+        # Case 1: missing_po with matching and mismatched GRs
+        res_with_grs = match_invoice(
+            InvoiceKey(inv_id="INV-MISS"),
+            invoices=[_inv(inv_id="INV-MISS", po_id="PO-999", item="SKU-A", qty_billed=100)],
+            purchase_orders=[],
+            receipts=[
+                _gr("GR-1", po_id="PO-999", item="SKU-A", qty_received=80),
+                _gr("GR-2", po_id="PO-999", item="SKU-B", qty_received=50),
+            ],
+        )
+        self.assertTrue(res_with_grs.ok)
+        self.assertEqual("blocked", res_with_grs.data.status)
+        self.assertEqual(
+            ["missing_po", "quantity_excess"],
+            [g.kind for g in res_with_grs.data.gaps],
+        )
+        qty_gap = res_with_grs.data.gaps[1]
+        self.assertEqual(80, qty_gap.expected)
+        self.assertEqual(100, qty_gap.actual)
+        self.assertEqual(
+            [("invoice", "INV-MISS"), ("gr", "GR-1")],
+            [(s.doc_type, s.doc_id) for s in qty_gap.sources],
+        )
+        self.assertEqual(
+            [("invoice", "INV-MISS"), ("gr", "GR-1"), ("gr", "GR-2")],
+            [(d.doc_type, d.doc_id) for d in res_with_grs.data.documents],
+        )
+
+        # Case 2: missing_po with sufficient matching GR (no quantity_excess)
+        res_sufficient_gr = match_invoice(
+            InvoiceKey(inv_id="INV-MISS"),
+            invoices=[_inv(inv_id="INV-MISS", po_id="PO-999", item="SKU-A", qty_billed=100)],
+            purchase_orders=[],
+            receipts=[_gr("GR-1", po_id="PO-999", item="SKU-A", qty_received=100)],
+        )
+        self.assertTrue(res_sufficient_gr.ok)
+        self.assertEqual(["missing_po"], [g.kind for g in res_sufficient_gr.data.gaps])
+        self.assertEqual(
+            [("invoice", "INV-MISS"), ("gr", "GR-1")],
+            [(d.doc_type, d.doc_id) for d in res_sufficient_gr.data.documents],
+        )
+
+        # Case 3: missing_po with existing GR and duplicate invoice
+        res_dup = match_invoice(
+            InvoiceKey(inv_id="INV-A"),
+            invoices=[
+                _inv("INV-A", supplier="Delta", po_id="PO-999", item="SKU-A", qty_billed=100, unit_price_minor=1000),
+                _inv("INV-B", supplier="Delta", po_id="PO-999", item="SKU-A", qty_billed=100, unit_price_minor=1000),
+            ],
+            purchase_orders=[],
+            receipts=[_gr("GR-1", po_id="PO-999", item="SKU-A", qty_received=80)],
+        )
+        self.assertTrue(res_dup.ok)
+        self.assertEqual("blocked", res_dup.data.status)
+        self.assertEqual(
+            ["missing_po", "quantity_excess", "duplicate_invoice"],
+            [g.kind for g in res_dup.data.gaps],
+        )
+        dup_gap = res_dup.data.gaps[2]
+        self.assertIsNone(dup_gap.expected)
+        self.assertEqual("INV-B", dup_gap.actual)
+        self.assertEqual(
+            [("invoice", "INV-A"), ("invoice", "INV-B")],
+            [(s.doc_type, s.doc_id) for s in dup_gap.sources],
+        )
+        self.assertEqual(
+            [("invoice", "INV-A"), ("gr", "GR-1"), ("invoice", "INV-B")],
+            [(d.doc_type, d.doc_id) for d in res_dup.data.documents],
+        )
+
     def test_matches_reference_examples_1_2_3(self):
         for idx in (1, 2, 3):
             with self.subTest(example=idx):

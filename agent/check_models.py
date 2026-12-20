@@ -31,7 +31,7 @@ def main() -> int:
         return 2
     results = probe_models(
         settings,
-        [{"role": "user", "content": "Check invoice INV-2 using the match_invoice tool."}],
+        [{"role": "user", "content": "בדוק את חשבונית INV-2 בעזרת הכלי match_invoice."}],
         [TOOL],
         _matches_inv2,
     )

@@ -14,11 +14,12 @@
 
 קריאה ל־Settings() טוענת הגדרות פעם אחת בעת יצירת השירות. אפשר להחליף PRIMARY_MODEL או COMPARISON_MODEL בסביבה בעת שינוי זמינות המודלים. שני הערכים נדרשים להיות שונים. דוגמאות ובדיקות מקומיות פועלות ללא מפתח. בדיקת הספק החי מפורטת ב[הוראות ההתחלה](../../README.md). יש לרשום את תוצאת הניסיון בפועל לכל מודל ולהוסיף את מדידת האמינות המלאה באפיק 4.
 
-## Live Provider Verification (2026-12-09)
+## Live Provider Verification (2026-12-20)
 
 - **Provider:** GroqCloud Free (`https://api.groq.com/openai/v1/chat/completions`)
 - **Rate-limit check date:** 2026-12-06 (public GroqCloud Free limits: 30 RPM, 1,000 RPD, 8,000 TPM, 200,000 TPD per model)
-- **Live verification date:** 2026-12-09
+- **Live verification date:** 2026-12-20
+- **Prompt:** Hebrew smoke-test prompt ("בדוק את חשבונית INV-2 בעזרת הכלי match_invoice.")
 - **Command:** `uv run python -m agent.check_models` (exit code `0`)
 
 | Role | Model ID | Successes / Attempts | Observed Outcome |

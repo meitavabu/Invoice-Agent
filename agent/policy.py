@@ -232,6 +232,27 @@ def map_exception_to_fault(exc: Exception, *, tool_name: str | None = None) -> F
             ),
             retryable=True,
         )
+    if tool_name is not None:
+        if isinstance(exc, httpx.RequestError):
+            return tool_failure_fault(
+                tool_name,
+                f"Tool '{tool_name}' network request failed.",
+                retryable=True,
+            )
+        if isinstance(exc, httpx.HTTPStatusError):
+            status = exc.response.status_code
+            return tool_failure_fault(
+                tool_name,
+                f"Tool '{tool_name}' failed with HTTP {status}.",
+                retryable=(status == 429 or status >= 500),
+            )
+        return tool_failure_fault(
+            tool_name,
+            f"Tool '{tool_name}' raised {type(exc).__name__}.",
+            retryable=False,
+        )
+    if isinstance(exc, httpx.HTTPStatusError):
+        return map_http_status_fault(exc.response.status_code)
     if isinstance(exc, httpx.RequestError):
         return Fault(
             code="model_unavailable",
@@ -244,8 +265,6 @@ def map_exception_to_fault(exc: Exception, *, tool_name: str | None = None) -> F
             message=str(exc) or "Invalid input.",
             retryable=False,
         )
-    if tool_name is not None:
-        return tool_failure_fault(tool_name, f"Tool '{tool_name}' raised {type(exc).__name__}.")
     return Fault(
         code="model_unavailable",
         message=f"Unexpected error: {type(exc).__name__}.",

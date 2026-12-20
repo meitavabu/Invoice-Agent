@@ -6,7 +6,7 @@ from pathlib import Path
 import unittest
 
 import httpx
-from pydantic import SecretStr, TypeAdapter
+from pydantic import SecretStr, TypeAdapter, ValidationError
 
 from agent.models import AssistantMessage, FunctionCall, ProviderError, ToolCall
 from agent.policy import (
@@ -328,6 +328,63 @@ class AgentErrorsPolicyTests(unittest.TestCase):
 
         val_fault = map_exception_to_fault(ValueError("bad value"))
         self.assertEqual("invalid_input", val_fault.code)
+
+        tool_net_fault = map_exception_to_fault(
+            httpx.ConnectError("conn"), tool_name="match_invoice"
+        )
+        self.assertEqual("tool_failed", tool_net_fault.code)
+        self.assertTrue(tool_net_fault.retryable)
+
+        tool_val_fault = map_exception_to_fault(
+            ValueError("bad internal value"), tool_name="match_invoice"
+        )
+        self.assertEqual("tool_failed", tool_val_fault.code)
+        self.assertFalse(tool_val_fault.retryable)
+
+        with self.assertRaises(ValidationError) as ctx:
+            InvoiceKey.model_validate({})
+        tool_validation_fault = map_exception_to_fault(ctx.exception, tool_name="match_invoice")
+        self.assertEqual("tool_failed", tool_validation_fault.code)
+        self.assertFalse(tool_validation_fault.retryable)
+
+        req = httpx.Request("POST", "https://example.invalid/v1/chat/completions")
+        http_429_fault = map_exception_to_fault(
+            httpx.HTTPStatusError("429", request=req, response=httpx.Response(429, request=req))
+        )
+        self.assertEqual("rate_limited", http_429_fault.code)
+        self.assertTrue(http_429_fault.retryable)
+
+        http_503_fault = map_exception_to_fault(
+            httpx.HTTPStatusError("503", request=req, response=httpx.Response(503, request=req))
+        )
+        self.assertEqual("model_unavailable", http_503_fault.code)
+        self.assertTrue(http_503_fault.retryable)
+
+    def test_tool_value_error_is_mapped_to_tool_failed_in_trace(self) -> None:
+        failing_tools = _FixtureTools(fail_match=ValueError("corrupt fixture"))
+        model = _ScriptedModel([
+            AssistantMessage(
+                role="assistant",
+                tool_calls=[_tool_call("c1", "match_invoice", {"inv_id": "INV-2"})],
+            ),
+            AssistantMessage(
+                role="assistant",
+                content="The matching tool failed due to an internal error.",
+            ),
+        ])
+
+        result = run_turn_with_policy(
+            settings=self.settings,
+            tools=failing_tools,
+            message="Check INV-2",
+            complete_fn=model,
+        )
+
+        self.assertTrue(result.ok)
+        self.assertEqual(1, len(result.data.trace))
+        self.assertFalse(result.data.trace[0].result.ok)
+        self.assertEqual("tool_failed", result.data.trace[0].result.error.code)
+        self.assertFalse(result.data.trace[0].result.error.retryable)
 
     def test_prompt_injection_cannot_trigger_record_decision(self) -> None:
         injected_prompt = (

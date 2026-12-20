@@ -432,6 +432,28 @@ def run_turn_with_policy(
         )
 
     safe_tools = _SafeToolsProxy(tools)
+
+    def safe_complete(
+        cfg: Settings,
+        messages: list[dict],
+        tool_schemas: list[dict],
+        *,
+        model_id: str | None = None,
+        client: Any | None = None,
+    ):
+        try:
+            return complete_fn(
+                cfg,
+                messages,
+                tool_schemas,
+                model_id=model_id,
+                client=client,
+            )
+        except ProviderError:
+            raise
+        except Exception as exc:
+            raise ProviderError(map_exception_to_fault(exc)) from exc
+
     try:
         result = run_turn(
             settings=settings,
@@ -441,7 +463,7 @@ def run_turn_with_policy(
             selected_inv_id=selected_inv_id,
             model_id=model_id,
             max_steps=max_steps,
-            complete_fn=complete_fn,
+            complete_fn=safe_complete,
             client=client,
             system_prompt=system_prompt,
         )

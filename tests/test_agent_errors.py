@@ -87,7 +87,7 @@ class _FixtureTools:
 class _ScriptedModel:
     """Deterministic model double for offline tests."""
 
-    def __init__(self, steps: list[AssistantMessage | ProviderError]) -> None:
+    def __init__(self, steps: list[AssistantMessage | Exception]) -> None:
         self._steps = list(steps)
         self.seen_messages: list[list[dict]] = []
 
@@ -96,7 +96,7 @@ class _ScriptedModel:
         if not self._steps:
             raise AssertionError("ScriptedModel ran out of responses")
         step = self._steps.pop(0)
-        if isinstance(step, ProviderError):
+        if isinstance(step, Exception):
             raise step
         return step
 
@@ -328,6 +328,33 @@ class AgentErrorsPolicyTests(unittest.TestCase):
         self.assertEqual(2, result.model_requests)
         self.assertEqual(1, len(result.trace))
         self.assertEqual("match_invoice", result.trace[0].tool)
+
+    def test_non_provider_model_exceptions_preserve_trace_and_model_requests(self) -> None:
+        for exc, expected_retryable in (
+            (httpx.ReadTimeout("timed out"), True),
+            (RuntimeError("unexpected model failure"), False),
+        ):
+            with self.subTest(exc=type(exc).__name__):
+                model = _ScriptedModel([
+                    AssistantMessage(
+                        role="assistant",
+                        tool_calls=[_tool_call("c1", "match_invoice", {"inv_id": "INV-2"})],
+                    ),
+                    exc,
+                ])
+                result = run_turn_with_policy(
+                    settings=self.settings,
+                    tools=self.tools,
+                    message="Check INV-2",
+                    selected_inv_id="INV-2",
+                    complete_fn=model,
+                )
+                self.assertFalse(result.ok)
+                self.assertEqual("model_unavailable", result.error.code)
+                self.assertEqual(expected_retryable, result.error.retryable)
+                self.assertEqual(2, result.model_requests)
+                self.assertEqual(1, len(result.trace))
+                self.assertEqual("match_invoice", result.trace[0].tool)
 
     def test_step_limit_preserves_trace_and_model_requests(self) -> None:
         model = _ScriptedModel([

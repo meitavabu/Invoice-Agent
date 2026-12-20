@@ -47,19 +47,27 @@ CLARIFY_INVOICE_TEXT = "Which invoice would you like me to check?"
 
 _INVOICE_ID_RE = re.compile(r"\bINV-[A-Za-z0-9_.-]+\b", re.IGNORECASE)
 
-_AMBIGUOUS_PHRASES = (
+_AMBIGUOUS_PHRASES = frozenset({
     "בדוק אותה",
     "תבדוק אותה",
     "בדקי אותה",
     "תבדקי אותה",
     "בדוק את החשבונית",
     "תבדוק את החשבונית",
+    "בדקי את החשבונית",
+    "תבדקי את החשבונית",
+    "בדוק את החשבונית הזו",
+    "תבדוק את החשבונית הזו",
     "check it",
     "check this invoice",
     "check that invoice",
     "review it",
     "inspect it",
-)
+})
+
+_STRIP_PUNCT_CHARS = ".,!?;:\"'״׳()[]{}—–- "
+_POLITE_PREFIXES = ("please ", "בבקשה ")
+_POLITE_SUFFIXES = (" please", " בבקשה")
 
 _MOTIVE_PATTERNS = (
     re.compile(r"למה\s+הספק", re.IGNORECASE),
@@ -291,6 +299,19 @@ def has_invoice_reference(
     return False
 
 
+def _normalize_standalone_request(message: str) -> str:
+    """Normalize whitespace, case, outer punctuation, and optional polite framing."""
+    normalized = " ".join(message.strip().casefold().split())
+    normalized = normalized.strip(_STRIP_PUNCT_CHARS)
+    for prefix in _POLITE_PREFIXES:
+        if normalized.startswith(prefix):
+            normalized = normalized[len(prefix):].strip(_STRIP_PUNCT_CHARS)
+    for suffix in _POLITE_SUFFIXES:
+        if normalized.endswith(suffix):
+            normalized = normalized[:-len(suffix)].strip(_STRIP_PUNCT_CHARS)
+    return normalized
+
+
 def needs_clarification(
     message: str,
     *,
@@ -300,8 +321,7 @@ def needs_clarification(
     """Return True when the user references an invoice ambiguously with no prior context."""
     if has_invoice_reference(message, selected_inv_id=selected_inv_id, history=history):
         return False
-    normalized = " ".join(message.strip().casefold().split())
-    return any(phrase in normalized for phrase in _AMBIGUOUS_PHRASES)
+    return _normalize_standalone_request(message) in _AMBIGUOUS_PHRASES
 
 
 def asks_unanswerable_motive(message: str) -> bool:

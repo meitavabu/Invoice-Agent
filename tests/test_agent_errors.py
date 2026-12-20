@@ -145,6 +145,40 @@ class AgentErrorsPolicyTests(unittest.TestCase):
         self.assertEqual([], result.data.trace)
         self.assertIsNone(result.data.pending)
         self.assertTrue(needs_clarification("בדוק אותה"))
+        self.assertTrue(needs_clarification("בדוק אותה?"))
+        self.assertTrue(needs_clarification("Please check this invoice."))
+        self.assertFalse(needs_clarification("בדוק את החשבונית של ספק אלפא"))
+        self.assertFalse(needs_clarification("check this invoice from 2027-01-02"))
+
+    def test_supplier_qualified_query_preserves_tool_answer_and_matches(self) -> None:
+        model = _ScriptedModel([
+            AssistantMessage(
+                role="assistant",
+                tool_calls=[_tool_call("c1", "list_invoices", {"supplier": "ספק אלפא"})],
+            ),
+            AssistantMessage(
+                role="assistant",
+                tool_calls=[_tool_call("c2", "match_invoice", {"inv_id": "INV-2"})],
+            ),
+            AssistantMessage(
+                role="assistant",
+                content="Found the invoice from ספק אלפא: INV-2 is blocked (100 vs 80).",
+            ),
+        ])
+
+        result = run_turn_with_policy(
+            settings=self.settings,
+            tools=self.tools,
+            message="בדוק את החשבונית של ספק אלפא",
+            complete_fn=model,
+        )
+
+        self.assertTrue(result.ok)
+        self.assertEqual("answered", result.data.state)
+        self.assertEqual(2, len(result.data.trace))
+        self.assertEqual(1, len(result.data.matches))
+        self.assertEqual("INV-2", result.data.matches[0].inv_id)
+        self.assertEqual("blocked", result.data.matches[0].status)
 
     def test_ambiguous_message_with_selection_proceeds_as_answered(self) -> None:
         model = _ScriptedModel([

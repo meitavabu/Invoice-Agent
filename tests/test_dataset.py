@@ -112,3 +112,19 @@ class DatasetTests(unittest.TestCase):
         po_032_grs = [gr for gr in grs if gr.po_id == "PO-032"]
         self.assertEqual(2, len(po_032_grs))
         self.assertEqual(100, sum(gr.qty_received for gr in po_032_grs))
+
+    def test_generate_dataset_validates_count_bounds(self):
+        with TemporaryDirectory() as tmpdir:
+            out = Path(tmpdir)
+            for po_count, invoice_count in (
+                (119, 35),
+                (901, 120),
+                (120, 34),
+                (120, 121),
+            ):
+                with self.assertRaises(ValueError):
+                    generate_dataset(output_dir=out, po_count=po_count, invoice_count=invoice_count)
+
+            counts = generate_dataset(output_dir=out, seed=DEFAULT_SEED, po_count=120, invoice_count=120)
+            self.assertEqual(120, counts["purchase_orders"])
+            self.assertEqual(120, counts["invoices"])

@@ -81,8 +81,10 @@ def generate_dataset(
     invoice_count: int = 120,
 ) -> dict[str, int]:
     """Generate purchase_orders.csv, goods_receipts.csv, and invoices.csv deterministically."""
-    if po_count < 120 or invoice_count < 35:
-        raise ValueError("po_count must be >= 120 and invoice_count must be >= 35")
+    if po_count < 120 or po_count >= 901:
+        raise ValueError("po_count must be between 120 and 900 inclusive")
+    if invoice_count < 35 or invoice_count > po_count:
+        raise ValueError("invoice_count must be between 35 and po_count inclusive")
 
     rng = random.Random(seed)
     output_dir.mkdir(parents=True, exist_ok=True)

@@ -1,6 +1,7 @@
 """Bounded multi-step tool-calling loop for invoice verification turns."""
 from __future__ import annotations
 
+from collections.abc import Callable
 import json
 from typing import Any, Protocol
 
@@ -14,12 +15,14 @@ from contracts.contract import (
     DocCall,
     DocKey,
     Document,
+    Failed,
     Fault,
     Filters,
     InvoiceKey,
     ListCall,
     Match,
     MatchCall,
+    Result,
     Row,
     Success,
     Tools,
@@ -132,6 +135,20 @@ def _format_validation_error(tool_name: str, exc: ValidationError) -> str:
     return f"Invalid arguments for {tool_name}: {msg}"
 
 
+def _invoke_tool(tool_name: str, fn: Callable[[], Result[Any]]) -> Result[Any]:
+    try:
+        return fn()
+    except Exception:
+        return Failed(
+            ok=False,
+            error=Fault(
+                code="tool_failed",
+                message=f"Tool '{tool_name}' failed unexpectedly.",
+                retryable=False,
+            ),
+        )
+
+
 def _execute_tool_call(
     tool_call: ToolCall,
     tools: Tools,
@@ -157,7 +174,7 @@ def _execute_tool_call(
                     retryable=False,
                 ),
             )
-        result = tools.list_invoices(args)
+        result = _invoke_tool(name, lambda: tools.list_invoices(args))
         trace.append(ListCall(tool="list_invoices", args=args, result=result))
         if result.ok:
             for row in result.data:
@@ -177,7 +194,7 @@ def _execute_tool_call(
                     retryable=False,
                 ),
             )
-        result = tools.get_document(args)
+        result = _invoke_tool(name, lambda: tools.get_document(args))
         trace.append(DocCall(tool="get_document", args=args, result=result))
         if result.ok:
             docs_by_key[_doc_key(result.data)] = result.data
@@ -196,7 +213,7 @@ def _execute_tool_call(
                     retryable=False,
                 ),
             )
-        result = tools.match_invoice(args)
+        result = _invoke_tool(name, lambda: tools.match_invoice(args))
         trace.append(MatchCall(tool="match_invoice", args=args, result=result))
         if result.ok:
             matches_by_id[result.data.inv_id] = result.data

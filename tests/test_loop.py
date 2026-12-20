@@ -378,6 +378,57 @@ class LoopTests(unittest.TestCase):
         self.assertEqual("invalid_input", payload["error"]["code"])
         self.assertIn("(doc_type)", payload["error"]["message"])
 
+    def test_unexpected_tool_exception_recorded_as_tool_failed(self) -> None:
+        class FailingTools(StubTools):
+            def list_invoices(self, args: Filters) -> Result[list[Row]]:
+                raise RuntimeError("secret internal error detail")
+
+            def get_document(self, args: DocKey) -> Result[Document]:
+                raise RuntimeError("secret internal error detail")
+
+            def match_invoice(self, args: InvoiceKey) -> Result[Match]:
+                raise RuntimeError("secret internal error detail")
+
+        model = ScriptedModel([
+            AssistantMessage(
+                role="assistant",
+                tool_calls=[
+                    _tool_call("c1", "list_invoices", {}),
+                    _tool_call("c2", "get_document", {"doc_type": "gr", "doc_id": "GR-2"}),
+                    _tool_call("c3", "match_invoice", {"inv_id": "INV-2"}),
+                ],
+            ),
+            AssistantMessage(role="assistant", content="All three tools failed unexpectedly."),
+        ])
+
+        result = run_turn(
+            settings=self.settings,
+            tools=FailingTools(),
+            message="Run tools that raise",
+            complete_fn=model,
+        )
+
+        self.assertTrue(result.ok)
+        self.assertEqual(2, result.data.model_requests)
+        self.assertEqual(3, len(result.data.trace))
+        self.assertEqual([], result.data.rows)
+        self.assertEqual([], result.data.matches)
+        self.assertEqual([], result.data.documents)
+        for call in result.data.trace:
+            self.assertFalse(call.result.ok)
+            self.assertEqual("tool_failed", call.result.error.code)
+            self.assertFalse(call.result.error.retryable)
+            self.assertNotIn("secret internal error detail", call.result.error.message)
+
+        tool_msgs = [m for m in model.seen_messages[1] if m["role"] == "tool"]
+        self.assertEqual(3, len(tool_msgs))
+        for msg in tool_msgs:
+            self.assertNotIn("secret internal error detail", msg["content"])
+            payload = json.loads(msg["content"])
+            self.assertFalse(payload["ok"])
+            self.assertEqual("tool_failed", payload["error"]["code"])
+            self.assertFalse(payload["error"]["retryable"])
+
     def test_max_steps_must_be_positive(self) -> None:
         with self.assertRaises(ValueError):
             run_turn(

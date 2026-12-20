@@ -380,7 +380,8 @@ class AgentErrorsPolicyTests(unittest.TestCase):
         self.assertEqual("step_limit", result.error.code)
         self.assertFalse(result.error.retryable)
         self.assertEqual(2, result.model_requests)
-        self.assertEqual(2, len(result.trace))
+        self.assertEqual(1, len(result.trace))
+        self.assertEqual("match_invoice", result.trace[0].tool)
 
     def test_tool_exception_is_mapped_to_tool_failed_in_trace(self) -> None:
         failing_tools = _FixtureTools(fail_match=RuntimeError("disk unavailable"))

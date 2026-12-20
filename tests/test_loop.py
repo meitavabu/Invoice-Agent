@@ -33,6 +33,7 @@ class StubTools:
 
     def __init__(self) -> None:
         self.record_calls: list[RecordInput] = []
+        self.match_calls: list[InvoiceKey] = []
         self._documents: dict[tuple[str, str], Document] = {}
         self._matches: dict[str, Match] = {}
         self._rows: list[Row] = []
@@ -85,6 +86,7 @@ class StubTools:
         return Success[Document](ok=True, data=doc)
 
     def match_invoice(self, args: InvoiceKey) -> Result[Match]:
+        self.match_calls.append(args)
         match = self._matches.get(args.inv_id)
         if match is None:
             return Failed(
@@ -224,7 +226,7 @@ class LoopTests(unittest.TestCase):
             ),
             AssistantMessage(
                 role="assistant",
-                tool_calls=[_tool_call("c2", "match_invoice", {"inv_id": "INV-2"})],
+                tool_calls=[_tool_call("c2", "match_invoice", {"inv_id": "INV-3"})],
             ),
         ])
 
@@ -239,7 +241,9 @@ class LoopTests(unittest.TestCase):
         self.assertFalse(result.ok)
         self.assertEqual("step_limit", result.error.code)
         self.assertEqual(2, result.model_requests)
-        self.assertEqual(2, len(result.trace))
+        self.assertEqual(1, len(result.trace))
+        self.assertEqual("INV-2", result.trace[0].args.inv_id)
+        self.assertEqual(["INV-2"], [c.inv_id for c in self.tools.match_calls])
         self.assertGreaterEqual(DEFAULT_MAX_STEPS, 2)
 
     def test_invalid_arguments_and_write_tool_blocked(self) -> None:

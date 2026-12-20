@@ -312,6 +312,9 @@ def run_turn(
             )
             return Success[Answer](ok=True, data=answer)
 
+        if model_requests >= max_steps:
+            break
+
         for tool_call in assistant_msg.tool_calls:
             tool_msg = _execute_tool_call(
                 tool_call,

@@ -835,3 +835,77 @@ class ApprovalTests(unittest.TestCase):
             reopened = DecisionStore(path=csv_path).list_decisions()
             self.assertEqual(["DEC-1", "DEC-2", "DEC-3"], [row.decision_id for row in reopened])
             self.assertEqual(3, len({row.action_id for row in reopened}))
+
+    def test_chat_in_one_session_does_not_block_other_sessions(self):
+        entered = threading.Event()
+        release = threading.Event()
+
+        def _blocking_complete(settings, messages, tools, *, model_id=None, client=None):
+            del settings, messages, tools, model_id, client
+            entered.set()
+            if not release.wait(timeout=5):
+                raise RuntimeError("Timed out waiting for release event")
+            return AssistantMessage(role="assistant", content="Done")
+
+        store = InMemoryDecisionStore(valid_inv_ids={"INV-2"})
+        coordinator = ApprovalCoordinator(
+            decision_store=store,
+            settings=_settings(),
+            complete_fn=_blocking_complete,
+        )
+        s1 = coordinator.new_session().data.session_id
+
+        chat_result: dict[str, object] = {}
+
+        def _run_chat():
+            chat_result["res"] = coordinator.chat(
+                Turn(
+                    session_id=s1,
+                    request_id="chat-blocking",
+                    model_id="openai/gpt-oss-120b",
+                    message="Summarize INV-2",
+                )
+            )
+
+        thread = threading.Thread(target=_run_chat)
+        thread.start()
+        try:
+            self.assertTrue(entered.wait(timeout=5), "chat did not enter complete_fn")
+
+            # While s1 is waiting on model I/O, other sessions must not block.
+            s2_res = coordinator.new_session(Empty())
+            self.assertTrue(s2_res.ok)
+            s2 = s2_res.data.session_id
+
+            prop = coordinator.propose(
+                Propose(
+                    session_id=s2,
+                    request_id="prop-s2",
+                    draft=Draft(inv_id="INV-2", decision="hold", reason="Quantity excess"),
+                )
+            )
+            self.assertTrue(prop.ok)
+
+            resolved = coordinator.resolve(
+                Resolve(
+                    session_id=s2,
+                    request_id="confirm-s2",
+                    action_id=prop.data.action_id,
+                    choice="confirm",
+                )
+            )
+            self.assertTrue(resolved.ok)
+            self.assertEqual("recorded", resolved.data.state)
+
+            listed = coordinator.list_decisions(Session(session_id=s2))
+            self.assertTrue(listed.ok)
+            self.assertEqual(1, len(listed.data))
+        finally:
+            release.set()
+            thread.join(timeout=5)
+
+        self.assertFalse(thread.is_alive())
+        self.assertIn("res", chat_result)
+        res = chat_result["res"]
+        self.assertTrue(res.ok)
+        self.assertEqual("answered", res.data.state)

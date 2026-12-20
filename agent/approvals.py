@@ -263,6 +263,7 @@ class _SessionState:
     pending: Pending | None = None
     decisions: list[Recorded] = field(default_factory=list)
     requests: dict[str, _CachedRequest] = field(default_factory=dict)
+    lock: RLock = field(default_factory=RLock)
 
 
 class ApprovalCoordinator:
@@ -311,47 +312,45 @@ class ApprovalCoordinator:
             action_id = f"act-{uuid4().hex[:12]}"
         return action_id
 
+    def _get_session(self, session_id: str) -> _SessionState | None:
+        with self._lock:
+            return self._sessions.get(session_id)
+
     def _register_pending(self, session: _SessionState, draft: Draft) -> Pending:
-        if session.pending is not None:
-            previous = self._actions.get(session.pending.action_id)
-            if previous is not None and previous.status == "pending":
-                previous.status = "superseded"
-        pending = Pending(
-            inv_id=draft.inv_id,
-            decision=draft.decision,
-            reason=draft.reason,
-            action_id=self._allocate_action_id(),
-        )
+        with self._lock:
+            if session.pending is not None:
+                previous = self._actions.get(session.pending.action_id)
+                if previous is not None and previous.status == "pending":
+                    previous.status = "superseded"
+            pending = Pending(
+                inv_id=draft.inv_id,
+                decision=draft.decision,
+                reason=draft.reason,
+                action_id=self._allocate_action_id(),
+            )
+            self._actions[pending.action_id] = _ActionRecord(
+                session_id=session.session_id,
+                pending=pending,
+            )
         session.pending = pending
-        self._actions[pending.action_id] = _ActionRecord(
-            session_id=session.session_id,
-            pending=pending,
-        )
         return pending
 
     def _begin_command(
         self,
-        session_id: str,
+        session: _SessionState,
         request_id: str,
         fingerprint: tuple[str, Any],
-    ) -> tuple[_SessionState | None, Any | None, Fault | None]:
-        session = self._sessions.get(session_id)
-        if session is None:
-            return None, None, Fault(
-                code="not_found",
-                message=f"Session '{session_id}' was not found.",
-                retryable=False,
-            )
+    ) -> tuple[Any | None, Fault | None]:
         cached = session.requests.get(request_id)
         if cached is not None:
             if cached.fingerprint == fingerprint:
-                return session, cached.result.model_copy(deep=True), None
-            return session, None, Fault(
+                return cached.result.model_copy(deep=True), None
+            return None, Fault(
                 code="conflict",
                 message="Request ID was already used for different content.",
                 retryable=False,
             )
-        return session, None, None
+        return None, None
 
     @staticmethod
     def _cache(
@@ -389,15 +388,24 @@ class ApprovalCoordinator:
         assert validated is not None
         fingerprint = ("reset_session", validated.model_dump(mode="json"))
 
-        with self._lock:
-            session, cached_result, err_fault = self._begin_command(
-                validated.session_id, validated.request_id, fingerprint
+        session = self._get_session(validated.session_id)
+        if session is None:
+            return _fault_result(
+                Fault(
+                    code="not_found",
+                    message=f"Session '{validated.session_id}' was not found.",
+                    retryable=False,
+                )
+            )
+
+        with session.lock:
+            cached_result, err_fault = self._begin_command(
+                session, validated.request_id, fingerprint
             )
             if err_fault is not None:
                 return _fault_result(err_fault)
             if cached_result is not None:
                 return cached_result
-            assert session is not None
 
             if not session.active:
                 return self._cache(
@@ -414,13 +422,15 @@ class ApprovalCoordinator:
                 )
 
             session.active = False
-            if session.pending is not None:
-                action_record = self._actions.get(session.pending.action_id)
-                if action_record is not None and action_record.status == "pending":
-                    action_record.status = "superseded"
-                session.pending = None
+            pending_action_id = session.pending.action_id if session.pending is not None else None
+            session.pending = None
+            with self._lock:
+                if pending_action_id is not None:
+                    action_record = self._actions.get(pending_action_id)
+                    if action_record is not None and action_record.status == "pending":
+                        action_record.status = "superseded"
+                new_state = self._allocate_session()
 
-            new_state = self._allocate_session()
             return self._cache(
                 session,
                 validated.request_id,
@@ -436,15 +446,24 @@ class ApprovalCoordinator:
         assert validated is not None
         fingerprint = ("propose", validated.model_dump(mode="json"))
 
-        with self._lock:
-            session, cached_result, err_fault = self._begin_command(
-                validated.session_id, validated.request_id, fingerprint
+        session = self._get_session(validated.session_id)
+        if session is None:
+            return _fault_result(
+                Fault(
+                    code="not_found",
+                    message=f"Session '{validated.session_id}' was not found.",
+                    retryable=False,
+                )
+            )
+
+        with session.lock:
+            cached_result, err_fault = self._begin_command(
+                session, validated.request_id, fingerprint
             )
             if err_fault is not None:
                 return _fault_result(err_fault)
             if cached_result is not None:
                 return cached_result
-            assert session is not None
 
             if not session.active:
                 return self._cache(
@@ -476,17 +495,27 @@ class ApprovalCoordinator:
         assert validated is not None
         fingerprint = ("resolve", validated.model_dump(mode="json"))
 
-        with self._lock:
-            session, cached_result, err_fault = self._begin_command(
-                validated.session_id, validated.request_id, fingerprint
+        session = self._get_session(validated.session_id)
+        if session is None:
+            return _fault_result(
+                Fault(
+                    code="not_found",
+                    message=f"Session '{validated.session_id}' was not found.",
+                    retryable=False,
+                )
+            )
+
+        with session.lock:
+            cached_result, err_fault = self._begin_command(
+                session, validated.request_id, fingerprint
             )
             if err_fault is not None:
                 return _fault_result(err_fault)
             if cached_result is not None:
                 return cached_result
-            assert session is not None
 
-            action_record = self._actions.get(validated.action_id)
+            with self._lock:
+                action_record = self._actions.get(validated.action_id)
             if (
                 action_record is None
                 or action_record.session_id != validated.session_id
@@ -583,9 +612,17 @@ class ApprovalCoordinator:
         if fault is not None:
             return _fault_result(fault)
         assert validated is not None
-        with self._lock:
-            session = self._sessions.get(validated.session_id)
-            if session is None or not session.active:
+        session = self._get_session(validated.session_id)
+        if session is None:
+            return _fault_result(
+                Fault(
+                    code="not_found",
+                    message=f"Session '{validated.session_id}' was not found or is inactive.",
+                    retryable=False,
+                )
+            )
+        with session.lock:
+            if not session.active:
                 return _fault_result(
                     Fault(
                         code="not_found",
@@ -600,9 +637,11 @@ class ApprovalCoordinator:
 
     def get_pending(self, session_id: str) -> Pending | None:
         """Return the active pending proposal for an active session, if any."""
-        with self._lock:
-            session = self._sessions.get(session_id)
-            if session is None or not session.active or session.pending is None:
+        session = self._get_session(session_id)
+        if session is None:
+            return None
+        with session.lock:
+            if not session.active or session.pending is None:
                 return None
             return session.pending.model_copy(deep=True)
 
@@ -614,15 +653,24 @@ class ApprovalCoordinator:
         assert validated is not None
         fingerprint = ("chat", validated.model_dump(mode="json"))
 
-        with self._lock:
-            session, cached_result, err_fault = self._begin_command(
-                validated.session_id, validated.request_id, fingerprint
+        session = self._get_session(validated.session_id)
+        if session is None:
+            return _turn_failure(
+                Fault(
+                    code="not_found",
+                    message=f"Session '{validated.session_id}' was not found.",
+                    retryable=False,
+                )
+            )
+
+        with session.lock:
+            cached_result, err_fault = self._begin_command(
+                session, validated.request_id, fingerprint
             )
             if err_fault is not None:
                 return _turn_failure(err_fault)
             if cached_result is not None:
                 return cached_result
-            assert session is not None
 
             if not session.active:
                 return self._cache(

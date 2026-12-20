@@ -1,6 +1,7 @@
 """Bounded multi-step tool-calling loop for invoice verification turns."""
 from __future__ import annotations
 
+from collections.abc import Callable
 import json
 from typing import Any, Protocol
 
@@ -14,12 +15,14 @@ from contracts.contract import (
     DocCall,
     DocKey,
     Document,
+    Failed,
     Fault,
     Filters,
     InvoiceKey,
     ListCall,
     Match,
     MatchCall,
+    Result,
     Row,
     Success,
     Tools,
@@ -123,6 +126,29 @@ def _tool_error_message(call_id: str, name: str, fault: Fault) -> dict[str, Any]
     }
 
 
+def _format_validation_error(tool_name: str, exc: ValidationError) -> str:
+    first = exc.errors()[0]
+    loc = ".".join(str(part) for part in first.get("loc", ()))
+    msg = first["msg"]
+    if loc:
+        return f"Invalid arguments for {tool_name} ({loc}): {msg}"
+    return f"Invalid arguments for {tool_name}: {msg}"
+
+
+def _invoke_tool(tool_name: str, fn: Callable[[], Result[Any]]) -> Result[Any]:
+    try:
+        return fn()
+    except Exception:
+        return Failed(
+            ok=False,
+            error=Fault(
+                code="tool_failed",
+                message=f"Tool '{tool_name}' failed unexpectedly.",
+                retryable=False,
+            ),
+        )
+
+
 def _execute_tool_call(
     tool_call: ToolCall,
     tools: Tools,
@@ -135,19 +161,20 @@ def _execute_tool_call(
     raw_args = tool_call.function.arguments
 
     if name == "list_invoices":
+        normalized_args = raw_args if raw_args.strip() else "{}"
         try:
-            args = Filters.model_validate_json(raw_args)
+            args = Filters.model_validate_json(normalized_args)
         except ValidationError as exc:
             return _tool_error_message(
                 tool_call.id,
                 name,
                 Fault(
                     code="invalid_input",
-                    message=f"Invalid arguments for list_invoices: {exc.errors()[0]['msg']}",
+                    message=_format_validation_error(name, exc),
                     retryable=False,
                 ),
             )
-        result = tools.list_invoices(args)
+        result = _invoke_tool(name, lambda: tools.list_invoices(args))
         trace.append(ListCall(tool="list_invoices", args=args, result=result))
         if result.ok:
             for row in result.data:
@@ -163,11 +190,11 @@ def _execute_tool_call(
                 name,
                 Fault(
                     code="invalid_input",
-                    message=f"Invalid arguments for get_document: {exc.errors()[0]['msg']}",
+                    message=_format_validation_error(name, exc),
                     retryable=False,
                 ),
             )
-        result = tools.get_document(args)
+        result = _invoke_tool(name, lambda: tools.get_document(args))
         trace.append(DocCall(tool="get_document", args=args, result=result))
         if result.ok:
             docs_by_key[_doc_key(result.data)] = result.data
@@ -182,11 +209,11 @@ def _execute_tool_call(
                 name,
                 Fault(
                     code="invalid_input",
-                    message=f"Invalid arguments for match_invoice: {exc.errors()[0]['msg']}",
+                    message=_format_validation_error(name, exc),
                     retryable=False,
                 ),
             )
-        result = tools.match_invoice(args)
+        result = _invoke_tool(name, lambda: tools.match_invoice(args))
         trace.append(MatchCall(tool="match_invoice", args=args, result=result))
         if result.ok:
             matches_by_id[result.data.inv_id] = result.data
@@ -284,6 +311,9 @@ def run_turn(
                 pending=None,
             )
             return Success[Answer](ok=True, data=answer)
+
+        if model_requests >= max_steps:
+            break
 
         for tool_call in assistant_msg.tool_calls:
             tool_msg = _execute_tool_call(

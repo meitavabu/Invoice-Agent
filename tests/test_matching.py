@@ -136,6 +136,29 @@ class MatchingTests(unittest.TestCase):
             [(s.doc_type, s.doc_id) for s in gap.sources],
         )
 
+    def test_duplicate_receipts_deduplicated_by_gr_id(self):
+        res = match_invoice(
+            InvoiceKey(inv_id="INV-1"),
+            invoices=[_inv(qty_billed=100)],
+            purchase_orders=[_po(qty_ordered=100)],
+            receipts=[_gr("GR-1", qty_received=80), _gr("GR-1", qty_received=80)],
+        )
+        self.assertTrue(res.ok)
+        self.assertEqual("blocked", res.data.status)
+        self.assertEqual(1, len(res.data.gaps))
+        gap = res.data.gaps[0]
+        self.assertEqual("quantity_excess", gap.kind)
+        self.assertEqual(80, gap.expected)
+        self.assertEqual(100, gap.actual)
+        self.assertEqual(
+            [("invoice", "INV-1"), ("gr", "GR-1")],
+            [(s.doc_type, s.doc_id) for s in gap.sources],
+        )
+        self.assertEqual(
+            [("invoice", "INV-1"), ("po", "PO-1"), ("gr", "GR-1")],
+            [(d.doc_type, d.doc_id) for d in res.data.documents],
+        )
+
     def test_billing_100_vs_received_80_and_missing_po_and_not_found(self):
         res_qty = match_invoice(
             InvoiceKey(inv_id="INV-2"),

@@ -46,8 +46,9 @@ class InvoiceMatcher:
     ) -> None:
         self._invoices_by_id: dict[str, Invoice] = {inv.inv_id: inv for inv in invoices}
         self._pos_by_id: dict[str, PurchaseOrder] = {po.po_id: po for po in purchase_orders}
+        receipts_by_id: dict[str, Receipt] = {r.gr_id: r for r in receipts}
         self._receipts_by_po: dict[str, list[Receipt]] = defaultdict(list)
-        for receipt in sorted(receipts, key=lambda r: r.gr_id):
+        for receipt in sorted(receipts_by_id.values(), key=lambda r: r.gr_id):
             self._receipts_by_po[receipt.po_id].append(receipt)
 
         self._dup_groups: dict[tuple[str, str, int], list[Invoice]] = defaultdict(list)

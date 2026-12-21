@@ -846,6 +846,40 @@ class LiveApp:
     def list_decisions(self, args: Session) -> Result[list[Recorded]]:
         return self._coordinator.list_decisions(args)
 
+    def _hydrate_match_documents(self, answer: Answer) -> Answer:
+        """Fetch any documents referenced by answer.matches that were not already loaded."""
+        if not answer.matches:
+            return answer
+        existing_keys: set[tuple[str, str]] = {
+            (
+                doc.doc_type,
+                doc.inv_id if doc.doc_type == "invoice"
+                else doc.po_id if doc.doc_type == "po"
+                else doc.gr_id,
+            )
+            for doc in answer.documents
+        }
+        added_docs: list[Document] = []
+        added_trace: list[Any] = []
+        for match in answer.matches:
+            for ref in match.documents:
+                key = (ref.doc_type, ref.doc_id)
+                if key in existing_keys:
+                    continue
+                doc_res = self._tools.get_document(ref)
+                added_trace.append(DocCall(tool="get_document", args=ref, result=doc_res))
+                if doc_res.ok:
+                    existing_keys.add(key)
+                    added_docs.append(doc_res.data)
+        if not added_docs and not added_trace:
+            return answer
+        return answer.model_copy(
+            update={
+                "documents": [*answer.documents, *added_docs],
+                "trace": [*answer.trace, *added_trace],
+            }
+        )
+
     def chat(self, args: Turn) -> TurnResult:
         validated, fault = _validate(Turn, args)
         if fault is not None:
@@ -855,9 +889,9 @@ class LiveApp:
         result = self._coordinator.chat(validated)
         if not result.ok:
             return result
-        answer = result.data
+        answer = self._hydrate_match_documents(result.data)
         if answer.state != "answered":
-            return result
+            return Success[Answer](ok=True, data=answer) if answer is not result.data else result
         state, cleaned_text = classify_answer_state(
             validated.message,
             answer.text,
@@ -879,7 +913,7 @@ class LiveApp:
                 ok=True,
                 data=answer.model_copy(update={"text": cleaned_text}),
             )
-        return result
+        return Success[Answer](ok=True, data=answer) if answer is not result.data else result
 
     def propose(self, args: Propose) -> Result[Pending]:
         return self._coordinator.propose(args)

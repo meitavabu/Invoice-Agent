@@ -123,6 +123,14 @@ class LiveIntegrationTests(unittest.TestCase):
             self.assertEqual("answered", turn1.data.state)
             self.assertFalse(turn1.data.text.startswith("[answered]"))
             self.assertIn("Additional policy rules:", scripted.calls[0][0]["content"])
+            self.assertEqual(
+                {"invoice", "po", "gr"},
+                {doc.doc_type for doc in turn1.data.documents},
+            )
+            self.assertEqual(
+                3,
+                sum(1 for call in turn1.data.trace if call.tool == "get_document" and call.result.ok),
+            )
             self.assertFalse(csv_path.exists())
 
             turn2 = app.chat(Turn(

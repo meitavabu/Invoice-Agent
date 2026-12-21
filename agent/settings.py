@@ -7,6 +7,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from contracts.contract import Id, ModelOption
 
 ROOT = Path(__file__).resolve().parents[1]
+GEMINI_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+GROQ_ENDPOINT = "https://api.groq.com/openai/v1/chat/completions"
 
 
 class Settings(BaseSettings):
@@ -15,9 +17,11 @@ class Settings(BaseSettings):
         extra="ignore", hide_input_in_errors=True, frozen=True,
     )
 
+    gemini_api_key: SecretStr | None = None
     groq_api_key: SecretStr | None = None
-    primary_model: Id = "openai/gpt-oss-120b"
-    comparison_model: Id = "openai/gpt-oss-20b"
+    api_endpoint: str | None = None
+    primary_model: Id = "gemini-3-flash-preview"
+    comparison_model: Id = "gemini-3.5-flash-lite"
 
     @model_validator(mode="after")
     def distinct_models(self):
@@ -29,8 +33,38 @@ class Settings(BaseSettings):
         return [ModelOption(model_id=model, label=model.split("/")[-1])
                 for model in (self.primary_model, self.comparison_model)]
 
+    def has_live_key(self) -> bool:
+        gemini = self.gemini_api_key.get_secret_value().strip() if self.gemini_api_key else ""
+        groq = self.groq_api_key.get_secret_value().strip() if self.groq_api_key else ""
+        return bool(gemini or groq)
+
+    def active_provider_name(self) -> str:
+        gemini = self.gemini_api_key.get_secret_value().strip() if self.gemini_api_key else ""
+        if gemini:
+            return "Google AI Studio"
+        groq = self.groq_api_key.get_secret_value().strip() if self.groq_api_key else ""
+        if groq:
+            return "Groq"
+        return "Google AI Studio"
+
+    def active_endpoint(self) -> str:
+        if self.api_endpoint and self.api_endpoint.strip():
+            return self.api_endpoint.strip()
+        gemini = self.gemini_api_key.get_secret_value().strip() if self.gemini_api_key else ""
+        if gemini:
+            return GEMINI_ENDPOINT
+        groq = self.groq_api_key.get_secret_value().strip() if self.groq_api_key else ""
+        if groq:
+            return GROQ_ENDPOINT
+        return GEMINI_ENDPOINT
+
     def live_key(self) -> str:
-        key = self.groq_api_key.get_secret_value().strip() if self.groq_api_key else ""
-        if not key:
-            raise ValueError("יש להגדיר GROQ_API_KEY בקובץ .env או ב־Secrets של הפריסה.")
-        return key
+        gemini = self.gemini_api_key.get_secret_value().strip() if self.gemini_api_key else ""
+        if gemini:
+            return gemini
+        groq = self.groq_api_key.get_secret_value().strip() if self.groq_api_key else ""
+        if groq:
+            return groq
+        raise ValueError(
+            "יש להגדיר GEMINI_API_KEY (או GROQ_API_KEY) בקובץ .env או ב־Secrets של הפריסה."
+        )

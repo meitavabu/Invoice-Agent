@@ -21,6 +21,7 @@ from contracts.contract import (
     TurnResult,
 )
 from ui.app import _latest_answer
+from ui.workspace import FixtureApp
 from ui.evidence import (
     build_document_cards,
     build_gap_summaries,
@@ -298,6 +299,7 @@ class EvidenceUnitTests(unittest.TestCase):
 class StreamlitEvidenceTests(unittest.TestCase):
     def test_app_renders_inv3_evidence_and_trace_expander(self) -> None:
         at = AppTest.from_file(str(ROOT / "ui" / "app.py"), default_timeout=15)
+        at.session_state["invoice_app"] = FixtureApp()
         at.run()
         self.assertFalse(at.exception)
 
@@ -321,6 +323,7 @@ class StreamlitEvidenceTests(unittest.TestCase):
 
     def test_app_renders_blocked_rows_table(self) -> None:
         at = AppTest.from_file(str(ROOT / "ui" / "app.py"), default_timeout=15)
+        at.session_state["invoice_app"] = FixtureApp()
         at.run()
         self.assertFalse(at.exception)
 

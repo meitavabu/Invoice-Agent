@@ -30,4 +30,5 @@
 ### Configuration and Integration Notes
 
 - **Secret loading:** `Settings` loads `GROQ_API_KEY` from local `.env` or hosted environment/Secrets with environment variables taking precedence over `.env`. Keys are kept outside Git. Running `uv run python -m agent.check_models` without a configured key exits with code `2`.
-- **Model list wiring:** `agent.models.list_models(settings)` returns the ordered `ModelOption` list (`primary_model` first, `comparison_model` second) for `App.list_models` (wired in PR #1; UI screen consumption pending Epic 3).
+- **Model list wiring:** `agent.models.list_models(settings)` returns the ordered `ModelOption` list (`primary_model` first, `comparison_model` second) for `App.list_models` (wired in `agent/service.py` and consumed by `ui/app.py`).
+- **Live quota check (`2026-12-21`):** Response headers on the team GroqCloud Free key report `x-ratelimit-limit-requests: 100` (100 RPD per model) and `x-ratelimit-limit-tokens: 8000` (8,000 TPM per model), rather than 1,000 RPD listed in the public table on `2026-12-06`. Live `agent.check_models` passed `1/1` on both models on `2026-12-21`.

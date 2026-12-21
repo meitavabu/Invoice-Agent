@@ -200,6 +200,7 @@ class DecisionsUnitTests(unittest.TestCase):
 class StreamlitDecisionsTests(unittest.TestCase):
     def test_streamlit_propose_cancel_confirm_and_rerun_idempotency(self) -> None:
         at = AppTest.from_file(str(ROOT / "ui" / "app.py"), default_timeout=15)
+        at.session_state["invoice_app"] = FixtureApp()
         at.run()
         self.assertFalse(at.exception)
 

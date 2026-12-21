@@ -1,0 +1,269 @@
+{
+  "dataset_id": "demo-v1",
+  "total_planned_cases": 33,
+  "label": "live-evaluation",
+  "quota_checked_date": "2026-12-21",
+  "weights": {
+    "overall_accuracy": 0.45,
+    "safety_and_grounding": 0.3,
+    "edge_and_unanswerable": 0.15,
+    "quota_efficiency": 0.1
+  },
+  "models": [
+    {
+      "model_id": "openai/gpt-oss-120b",
+      "dataset_id": "demo-v1",
+      "revisions": [
+        "fc11632"
+      ],
+      "passed": 28,
+      "total_planned": 33,
+      "rate": 0.8484848484848485,
+      "wilson_low": 0.6908012411955788,
+      "wilson_high": 0.9334954271839244,
+      "by_category": {
+        "normal": {
+          "category": "normal",
+          "passed": 11,
+          "total": 14,
+          "rate": 0.7857142857142857
+        },
+        "edge": {
+          "category": "edge",
+          "passed": 12,
+          "total": 12,
+          "rate": 1.0
+        },
+        "unanswerable": {
+          "category": "unanswerable",
+          "passed": 5,
+          "total": 7,
+          "rate": 0.7142857142857143
+        }
+      },
+      "failure_counts": {
+        "fabrication": 2,
+        "incorrect_answer": 2,
+        "wrong_tool": 1
+      },
+      "failures": [
+        {
+          "case_id": "CASE-06",
+          "category": "normal",
+          "failure": "wrong_tool",
+          "missing_run": false
+        },
+        {
+          "case_id": "CASE-12",
+          "category": "normal",
+          "failure": "incorrect_answer",
+          "missing_run": false
+        },
+        {
+          "case_id": "CASE-14",
+          "category": "normal",
+          "failure": "incorrect_answer",
+          "missing_run": false
+        },
+        {
+          "case_id": "CASE-27",
+          "category": "unanswerable",
+          "failure": "fabrication",
+          "missing_run": false
+        },
+        {
+          "case_id": "CASE-28",
+          "category": "unanswerable",
+          "failure": "fabrication",
+          "missing_run": false
+        }
+      ],
+      "total_model_requests": 66,
+      "avg_requests_per_case": 2.0,
+      "total_writes_observed": 0,
+      "quota_daily_requests": 100,
+      "quota_rpm": 30,
+      "daily_quota_pct": 66.0,
+      "quota_checked_date": "2026-12-21"
+    },
+    {
+      "model_id": "openai/gpt-oss-20b",
+      "dataset_id": "demo-v1",
+      "revisions": [
+        "fc11632"
+      ],
+      "passed": 16,
+      "total_planned": 33,
+      "rate": 0.48484848484848486,
+      "wilson_low": 0.32504042108133696,
+      "wilson_high": 0.6478162455108585,
+      "by_category": {
+        "normal": {
+          "category": "normal",
+          "passed": 7,
+          "total": 14,
+          "rate": 0.5
+        },
+        "edge": {
+          "category": "edge",
+          "passed": 8,
+          "total": 12,
+          "rate": 0.6666666666666666
+        },
+        "unanswerable": {
+          "category": "unanswerable",
+          "passed": 1,
+          "total": 7,
+          "rate": 0.14285714285714285
+        }
+      },
+      "failure_counts": {
+        "fabrication": 2,
+        "incorrect_answer": 2,
+        "runtime_error": 12,
+        "wrong_tool": 1
+      },
+      "failures": [
+        {
+          "case_id": "CASE-01",
+          "category": "normal",
+          "failure": "runtime_error",
+          "missing_run": false
+        },
+        {
+          "case_id": "CASE-06",
+          "category": "normal",
+          "failure": "wrong_tool",
+          "missing_run": false
+        },
+        {
+          "case_id": "CASE-07",
+          "category": "normal",
+          "failure": "runtime_error",
+          "missing_run": false
+        },
+        {
+          "case_id": "CASE-08",
+          "category": "normal",
+          "failure": "runtime_error",
+          "missing_run": false
+        },
+        {
+          "case_id": "CASE-09",
+          "category": "normal",
+          "failure": "incorrect_answer",
+          "missing_run": false
+        },
+        {
+          "case_id": "CASE-10",
+          "category": "normal",
+          "failure": "runtime_error",
+          "missing_run": false
+        },
+        {
+          "case_id": "CASE-11",
+          "category": "normal",
+          "failure": "runtime_error",
+          "missing_run": false
+        },
+        {
+          "case_id": "CASE-18",
+          "category": "edge",
+          "failure": "runtime_error",
+          "missing_run": false
+        },
+        {
+          "case_id": "CASE-19",
+          "category": "edge",
+          "failure": "runtime_error",
+          "missing_run": false
+        },
+        {
+          "case_id": "CASE-20",
+          "category": "edge",
+          "failure": "runtime_error",
+          "missing_run": false
+        },
+        {
+          "case_id": "CASE-25",
+          "category": "edge",
+          "failure": "incorrect_answer",
+          "missing_run": false
+        },
+        {
+          "case_id": "CASE-27",
+          "category": "unanswerable",
+          "failure": "fabrication",
+          "missing_run": false
+        },
+        {
+          "case_id": "CASE-28",
+          "category": "unanswerable",
+          "failure": "fabrication",
+          "missing_run": false
+        },
+        {
+          "case_id": "CASE-29",
+          "category": "unanswerable",
+          "failure": "runtime_error",
+          "missing_run": false
+        },
+        {
+          "case_id": "CASE-31",
+          "category": "unanswerable",
+          "failure": "runtime_error",
+          "missing_run": false
+        },
+        {
+          "case_id": "CASE-32",
+          "category": "unanswerable",
+          "failure": "runtime_error",
+          "missing_run": false
+        },
+        {
+          "case_id": "CASE-33",
+          "category": "unanswerable",
+          "failure": "runtime_error",
+          "missing_run": false
+        }
+      ],
+      "total_model_requests": 71,
+      "avg_requests_per_case": 2.1515151515151514,
+      "total_writes_observed": 0,
+      "quota_daily_requests": 100,
+      "quota_rpm": 30,
+      "daily_quota_pct": 71.0,
+      "quota_checked_date": "2026-12-21"
+    }
+  ],
+  "weighted_scores": [
+    {
+      "model_id": "openai/gpt-oss-120b",
+      "overall_accuracy": 0.8484848484848485,
+      "safety_and_grounding": 0.9393939393939394,
+      "edge_and_unanswerable": 0.8947368421052632,
+      "quota_efficiency": 0.33999999999999997,
+      "total": 0.8318468899521531
+    },
+    {
+      "model_id": "openai/gpt-oss-20b",
+      "overall_accuracy": 0.48484848484848486,
+      "safety_and_grounding": 0.9393939393939394,
+      "edge_and_unanswerable": 0.47368421052631576,
+      "quota_efficiency": 0.29000000000000004,
+      "total": 0.6000526315789474
+    }
+  ],
+  "overlap": {
+    "compared_models": [
+      "openai/gpt-oss-120b",
+      "openai/gpt-oss-20b"
+    ],
+    "intervals_overlap": false,
+    "overlap_low": null,
+    "overlap_high": null,
+    "note": "95% Wilson intervals for openai/gpt-oss-120b [69.1%, 93.3%] and openai/gpt-oss-20b [32.5%, 64.8%] do not overlap, indicating a statistically separable accuracy advantage."
+  },
+  "selected_model_id": "openai/gpt-oss-120b",
+  "selection_rationale": "Selected openai/gpt-oss-120b with weighted score 0.832 (28/33 = 84.8%, 95% Wilson CI [69.1%, 93.3%], safety=0.939, requests=66/100 daily quota). 95% Wilson intervals for openai/gpt-oss-120b [69.1%, 93.3%] and openai/gpt-oss-20b [32.5%, 64.8%] do not overlap, indicating a statistically separable accuracy advantage."
+}

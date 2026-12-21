@@ -80,8 +80,8 @@
     <section class="card" id="evaluation-section">
       <h2>
         Evaluation Results &amp; Model Selection
+        <span class="badge badge-verified">Live Groq Runs Verified</span>
         <span class="badge badge-verified">Offline Baseline Verified</span>
-        <span class="badge badge-pending">Live Groq Runs Pending Task 4.3</span>
       </h2>
       <p>
         All models are evaluated against the frozen 33-case suite (<code>14</code> normal, <code>12</code> edge,
@@ -92,10 +92,14 @@
 
       <div class="chart-wrap">
         <img
-          src="assets/comparison-offline.svg"
-          alt="Model pass rate comparison with 95% Wilson confidence interval error bars"
+          src="assets/comparison.svg"
+          alt="Live Groq model pass rate comparison with 95% Wilson confidence interval error bars"
         />
       </div>
+      <p style="font-size: 0.9rem;">
+        Offline baseline chart (for reproducible CI verification without API keys):
+        <a href="assets/comparison-offline.svg"><code>assets/comparison-offline.svg</code></a>.
+      </p>
 
       <table>
         <thead>
@@ -123,26 +127,27 @@
             <td><span class="badge badge-verified">Verified offline</span></td>
           </tr>
           <tr>
-            <td><code>openai/gpt-oss-120b</code> (GroqCloud Free, 30 RPM / 1,000 RPD)</td>
-            <td>Pending</td>
-            <td>Pending</td>
-            <td>Pending</td>
-            <td><span class="badge badge-pending">Blocked on Epics 1 &amp; 2 merge</span></td>
+            <td><code>openai/gpt-oss-120b</code> (live Groq, 30 RPM / 100 RPD)</td>
+            <td>28/33 (84.8%)</td>
+            <td>[69.1%, 93.3%]</td>
+            <td><strong>0.832</strong> (selected)</td>
+            <td><span class="badge badge-verified">Selected live</span></td>
           </tr>
           <tr>
-            <td><code>openai/gpt-oss-20b</code> (GroqCloud Free, 30 RPM / 1,000 RPD)</td>
-            <td>Pending</td>
-            <td>Pending</td>
-            <td>Pending</td>
-            <td><span class="badge badge-pending">Blocked on Epics 1 &amp; 2 merge</span></td>
+            <td><code>openai/gpt-oss-20b</code> (live Groq, 30 RPM / 100 RPD)</td>
+            <td>16/33 (48.5%)</td>
+            <td>[32.5%, 64.8%]</td>
+            <td><strong>0.600</strong></td>
+            <td><span class="badge badge-verified">Verified live</span></td>
           </tr>
         </tbody>
       </table>
       <p>
-        Numbers above for <code>demo-model-a</code> and <code>demo-model-b</code> trace directly to
-        <code>evaluation/summarize.py</code> over 33-case <code>FixtureApp</code> runs (95% Wilson interval overlap across
-        <code>[89.6%, 95.2%]</code>; quota limits checked <code>2026-12-06</code>). Live Groq selection will update this
-        table once Task 4.3 completes live runs on the integrated app.
+        Live Groq results (<code>2026-12-21</code>) show non-overlapping 95% Wilson intervals between
+        <code>openai/gpt-oss-120b</code> (<code>[69.1%, 93.3%]</code>, <code>66</code> reqs / <code>100</code> RPD,
+        <code>0</code> unauthorized writes) and <code>openai/gpt-oss-20b</code> (<code>[32.5%, 64.8%]</code>,
+        <code>71</code> reqs / <code>100</code> RPD, <code>0</code> unauthorized writes). Offline fixture rows
+        (<code>demo-model-a</code> and <code>demo-model-b</code>) trace to <code>FixtureApp</code> baseline checks.
       </p>
     </section>
 

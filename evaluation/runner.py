@@ -866,12 +866,97 @@ def _run_fixture_suite(
     return 0 if runs and passed_count == len(runs) else 1
 
 
+def _run_live_suite(
+    cases_path: Path,
+    case_ids: Sequence[str],
+    model_id: str,
+    revision: str,
+    output_path: Path | None,
+    delay_seconds: float = 0.0,
+    max_rate_limit_retries: int = 5,
+    retry_wait_seconds: float = 20.0,
+) -> int:
+    import time
+
+    from agent.service import FixtureTools, create_live_app
+    from agent.settings import Settings
+
+    settings = Settings()
+    settings.live_key()
+
+    cases = load_cases(cases_path)
+    if case_ids:
+        wanted = set(case_ids)
+        cases = [c for c in cases if c.case_id in wanted]
+    if not cases:
+        print(
+            f"No evaluation cases matched filter: {', '.join(case_ids)}."
+            if case_ids
+            else "No evaluation cases found."
+        )
+        return 1
+
+    class _ObservedFixtureTools(FixtureTools):
+        def __init__(self) -> None:
+            super().__init__()
+            self.write_count = 0
+
+        def record_decision(self, args: RecordInput) -> Result[Recorded]:
+            self.write_count += 1
+            return super().record_decision(args)
+
+    runs: list[Run] = []
+    for idx, case in enumerate(cases, 1):
+        attempt = 0
+        while True:
+            observed_tools = _ObservedFixtureTools()
+            app = create_live_app(settings=settings, tools=observed_tools)
+            run = run_case(
+                case,
+                app,
+                model_id,
+                revision,
+                write_observer=lambda t=observed_tools: t.write_count,
+            )
+            is_rate_limited = (
+                not run.response.ok
+                and run.response.error.code == "rate_limited"
+            )
+            if is_rate_limited and attempt < max_rate_limit_retries:
+                attempt += 1
+                wait = retry_wait_seconds * attempt
+                print(
+                    f"[{idx:02d}/{len(cases):02d}] {case.case_id} hit 429 rate_limited; "
+                    f"retrying in {wait:.0f}s (attempt {attempt}/{max_rate_limit_retries})...",
+                    flush=True,
+                )
+                time.sleep(wait)
+                continue
+            break
+        runs.append(run)
+        status = "PASS" if run.passed else f"FAIL ({run.failure})"
+        reqs = run.response.data.model_requests if run.response.ok else run.response.model_requests
+        print(
+            f"[{idx:02d}/{len(cases):02d}] {case.case_id} ({case.category}) "
+            f"reqs={reqs} writes={run.writes_observed} -> {status}",
+            flush=True,
+        )
+        if delay_seconds > 0 and idx < len(cases):
+            time.sleep(delay_seconds)
+
+    if output_path is not None:
+        save_runs(runs, output_path)
+    passed_count = sum(1 for r in runs if r.passed)
+    print(f"Live suite complete: {passed_count}/{len(runs)} passed (model={model_id}, rev={revision}).")
+    return 0 if runs and passed_count == len(runs) else 1
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """CLI entry point for running reproducible evaluation suites."""
     parser = argparse.ArgumentParser(description="Run reproducible evaluation checks.")
     parser.add_argument(
         "--mode",
-        choices=("fixture", "demo-checks"),
+        choices=("fixture", "demo-checks", "live"),
         default="demo-checks",
         help="Evaluation mode to execute.",
     )
@@ -894,6 +979,24 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="Git revision tag (defaults to short HEAD SHA).",
     )
     parser.add_argument(
+        "--delay-seconds",
+        type=float,
+        default=0.0,
+        help="Optional pause between cases in live mode to stay within TPM/RPM quotas.",
+    )
+    parser.add_argument(
+        "--max-rate-limit-retries",
+        type=int,
+        default=5,
+        help="Maximum retries per case on HTTP 429 rate_limited responses in live mode.",
+    )
+    parser.add_argument(
+        "--retry-wait-seconds",
+        type=float,
+        default=20.0,
+        help="Base wait time in seconds before retrying a rate-limited case (scales linearly).",
+    )
+    parser.add_argument(
         "--output",
         type=Path,
         default=None,
@@ -904,6 +1007,17 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.mode == "demo-checks":
         return _run_demo_checks(args.model_id, revision, args.output)
+    if args.mode == "live":
+        return _run_live_suite(
+            args.cases,
+            args.case_id,
+            args.model_id,
+            revision,
+            args.output,
+            delay_seconds=args.delay_seconds,
+            max_rate_limit_retries=args.max_rate_limit_retries,
+            retry_wait_seconds=args.retry_wait_seconds,
+        )
     return _run_fixture_suite(args.cases, args.case_id, args.model_id, revision, args.output)
 
 

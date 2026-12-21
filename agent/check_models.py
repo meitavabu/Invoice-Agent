@@ -1,8 +1,7 @@
 """Smoke test local tool selection on the configured models with a synthetic invoice."""
 import sys
-from pydantic import ValidationError
 
-from agent.models import ProviderError, complete
+from agent.models import AssistantMessage, probe_models
 from agent.settings import Settings
 from contracts.contract import InvoiceKey
 
@@ -12,27 +11,36 @@ TOOL = {"type": "function", "function": {
 }}
 
 
+def _matches_inv2(message: AssistantMessage) -> bool:
+    """Return True when the message contains a single match_invoice call for INV-2."""
+    calls = message.tool_calls
+    return (
+        len(calls) == 1
+        and calls[0].function.name == "match_invoice"
+        and InvoiceKey.model_validate_json(calls[0].function.arguments).inv_id == "INV-2"
+    )
+
+
 def main() -> int:
+    """Verify configured models return the expected match_invoice call for INV-2."""
     try:
         settings = Settings()
         settings.live_key()
     except ValueError as exc:
         print(str(exc), file=sys.stderr)
         return 2
-    successes = 0
-    for option in settings.model_options():
-        try:
-            result = complete(settings, [{"role": "user", "content":
-                "בדוק את חשבונית INV-2 בעזרת הכלי match_invoice."}], [TOOL], model_id=option.model_id)
-            calls = result.tool_calls
-            passed = (len(calls) == 1 and calls[0].function.name == "match_invoice"
-                      and InvoiceKey.model_validate_json(calls[0].function.arguments).inv_id == "INV-2")
-            print(option.model_id, "1/1" if passed else "0/1")
-            successes += int(passed)
-        except (ProviderError, ValidationError) as exc:
-            reason = exc.fault.message if isinstance(exc, ProviderError) else "ארגומנטים שגויים"
-            print(option.model_id, "0/1", reason)
-    return 0 if successes == 2 else 1
+    results = probe_models(
+        settings,
+        [{"role": "user", "content": "בדוק את חשבונית INV-2 בעזרת הכלי match_invoice."}],
+        [TOOL],
+        _matches_inv2,
+    )
+    for item in results:
+        if item.passed:
+            print(f"{item.model_id} {item.successes}/{item.attempts}")
+        else:
+            print(f"{item.model_id} {item.successes}/{item.attempts} {item.error or 'Tool check failed.'}")
+    return 0 if all(item.passed for item in results) else 1
 
 
 if __name__ == "__main__":

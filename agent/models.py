@@ -1,4 +1,6 @@
 """Single-request Groq adapter. Each complete() call counts as one API attempt."""
+from collections.abc import Callable
+
 import httpx
 from pydantic import BaseModel, Field, ValidationError
 
@@ -47,6 +49,62 @@ class ProviderError(Exception):
 
 def list_models(settings: Settings) -> Success[list[ModelOption]]:
     return Success[list[ModelOption]](ok=True, data=settings.model_options())
+
+
+class ModelCheckResult(BaseModel):
+    """Summary of tool-call probe attempts for a single configured model."""
+
+    model_id: str
+    successes: int
+    attempts: int
+    error: str | None = None
+
+    @property
+    def passed(self) -> bool:
+        """Return True when at least one attempt ran and every attempt succeeded."""
+        return self.attempts > 0 and self.successes == self.attempts
+
+
+def probe_models(
+    settings: Settings,
+    messages: list[dict],
+    tools: list[dict],
+    validator: Callable[[AssistantMessage], bool],
+    *,
+    attempts: int = 1,
+    client: httpx.Client | None = None,
+) -> list[ModelCheckResult]:
+    """Run the same prompt, tools, and validator across all configured models."""
+    if attempts < 1:
+        raise ValueError("attempts must be at least 1")
+    results: list[ModelCheckResult] = []
+    for option in list_models(settings).data:
+        successes = 0
+        error: str | None = None
+        for _ in range(attempts):
+            try:
+                result = complete(
+                    settings,
+                    messages,
+                    tools,
+                    model_id=option.model_id,
+                    client=client,
+                )
+                if validator(result):
+                    successes += 1
+            except ProviderError as exc:
+                error = exc.fault.message
+            except ValidationError:
+                error = "Invalid tool arguments."
+        results.append(
+            ModelCheckResult(
+                model_id=option.model_id,
+                successes=successes,
+                attempts=attempts,
+                error=error,
+            )
+        )
+    return results
 
 
 def complete(settings: Settings, messages: list[dict], tools: list[dict], *,

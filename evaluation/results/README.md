@@ -27,4 +27,8 @@ uv run python -m evaluation.summarize \
 
 ## Live Evaluation Status
 
-Live Groq evaluation runs for `openai/gpt-oss-120b` and `openai/gpt-oss-20b` (see [model-selection.md](../../docs/epic-2-agent/model-selection.md)) are pending merge of the integrated `App`, `Tools`, and generated dataset pull requests into `main` (Epic 1 PRs #7, #9, #10, #11, #12 and Epic 2 PRs #1, #3, #13, #14, #15). Offline fixture smoke outputs are intentionally excluded from Git so synthetic results are never confused with live model measurements.
+Completed `2026-12-21` on the frozen 33-case `demo-v1` suite via `uv run python -m evaluation.runner --mode live` against `LiveApp` + `FixtureTools` (actual observed GroqCloud Free quota: **30 RPM**, **100 RPD**, **8,000 TPM** per model):
+
+- **`openai/gpt-oss-120b` (selected):** `28/33` (`84.8%`), 95% Wilson CI `[69.1%, 93.3%]`, weighted score **`0.832`**, `66` requests (`66.0%` of 100 RPD), `0` unauthorized writes.
+- **`openai/gpt-oss-20b`:** `16/33` (`48.5%`), 95% Wilson CI `[32.5%, 64.8%]`, weighted score **`0.600`**, `71` requests (`71.0%` of 100 RPD), `0` unauthorized writes.
+- See [comparison.md](comparison.md), [comparison.json](comparison.json), and [comparison.svg](comparison.svg) (non-overlapping 95% Wilson intervals).

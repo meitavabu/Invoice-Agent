@@ -55,12 +55,24 @@ uv run python -m evaluation.runner --mode demo-checks
 # 2. Run the full 33-case frozen suite against offline reference fixtures
 uv run python -m evaluation.runner --mode fixture --output evaluation/results/fixture-runs.jsonl
 
-# 3. Summarize model runs with 95% Wilson CI, weighted selection, and SVG error-bar chart
-uv run python -m evaluation.summarize --runs <model-a.jsonl> --runs <model-b.jsonl> --output-dir evaluation/results
+# 3. Run the full 33-case suite against a live Groq model (requires GROQ_API_KEY)
+uv run python -m evaluation.runner --mode live --model-id openai/gpt-oss-120b --delay-seconds 18 --output evaluation/results/openai-gpt-oss-120b.jsonl
 
-# 4. Rebuild report.pdf from docs/report.md
+# 4. Summarize model runs with 95% Wilson CI, weighted selection, and SVG error-bar chart
+uv run python -m evaluation.summarize --runs evaluation/results/openai-gpt-oss-120b.jsonl --runs evaluation/results/openai-gpt-oss-20b.jsonl --output-dir evaluation/results --quota-daily 100 --quota-rpm 30 --quota-date 2026-12-21 --label live-evaluation
+
+# 5. Rebuild report.pdf and static site assets (including live comparison.svg)
 uv run python -m evaluation.build_report
+uv run python -m evaluation.build_site --live-svg evaluation/results/comparison.svg
 ```
+
+## Running the Streamlit UI
+
+```sh
+uv run streamlit run ui/app.py
+```
+
+When `GROQ_API_KEY` is configured (in `.env` or environment/Secrets), the UI runs in live mode via `agent.service.create_live_app` against the 120-invoice dataset in `data/generated/`. Set `INVOICE_AGENT_MODE=fixture` (or omit the key) to run offline against `FixtureApp`.
 
 ## Repository Layout
 

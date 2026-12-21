@@ -1,8 +1,12 @@
 """Streamlit entrypoint for the Hebrew RTL invoice workspace."""
 from __future__ import annotations
 
+import os
+
 import streamlit as st
 
+from agent.service import LiveApp, create_live_app
+from agent.settings import Settings
 from contracts.contract import Answer, App, Filters, Row
 from ui.decisions import render_decision_actions, render_decisions_tab
 from ui.evidence import render_evidence
@@ -14,6 +18,13 @@ from ui.workspace import (
     init_workspace,
     select_invoice,
     select_sample_question,
+)
+
+LIVE_SAMPLE_QUESTIONS: tuple[str, ...] = (
+    "בדוק את INV-001",
+    "בדוק את INV-002",
+    "בדוק את INV-003",
+    "אילו חשבוניות חסומות כרגע?",
 )
 
 _STATUS_LABELS: dict[str, str] = {
@@ -35,9 +46,19 @@ html, body, [data-testid="stAppViewContainer"], [data-testid="stSidebar"] {
 """
 
 
+def _create_default_app() -> App:
+    """Use the live Groq-backed App when GROQ_API_KEY is configured, else FixtureApp."""
+    if os.getenv("INVOICE_AGENT_MODE", "").strip().lower() == "fixture":
+        return FixtureApp()
+    settings = Settings()
+    if settings.groq_api_key and settings.groq_api_key.get_secret_value().strip():
+        return create_live_app(settings=settings)
+    return FixtureApp()
+
+
 def _get_app() -> App:
     if "invoice_app" not in st.session_state:
-        st.session_state["invoice_app"] = FixtureApp()
+        st.session_state["invoice_app"] = _create_default_app()
     return st.session_state["invoice_app"]
 
 
@@ -76,6 +97,8 @@ def _render_sidebar(app: App, state: WorkspaceState) -> None:
             else:
                 st.error(res.error.message)
 
+        mode_label = "חי (Groq)" if isinstance(app, LiveApp) else "הדגמה מקומית (Fixtures)"
+        st.caption(f"מצב עבודה: {mode_label}")
         st.caption(f"מזהה שיחה: `{state.session_id}`")
         if state.selected_inv_id:
             st.caption(f"חשבונית נבחרת: `{state.selected_inv_id}`")
@@ -130,8 +153,9 @@ def _render_chat_panel(app: App, state: WorkspaceState) -> None:
     st.subheader("שיחה ושאלות")
 
     st.caption("שאלות לדוגמה:")
-    sample_cols = st.columns(len(SAMPLE_QUESTIONS))
-    for idx, question in enumerate(SAMPLE_QUESTIONS):
+    sample_questions = LIVE_SAMPLE_QUESTIONS if isinstance(app, LiveApp) else SAMPLE_QUESTIONS
+    sample_cols = st.columns(len(sample_questions))
+    for idx, question in enumerate(sample_questions):
         with sample_cols[idx]:
             if st.button(question, key=f"sample_q_{idx}", width="stretch"):
                 select_sample_question(state, question)

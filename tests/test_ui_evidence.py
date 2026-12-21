@@ -16,9 +16,11 @@ from contracts.contract import (
     Invoice,
     Match,
     PurchaseOrder,
+    Receipt,
     Row,
     TurnResult,
 )
+from ui.app import _latest_answer
 from ui.evidence import (
     build_document_cards,
     build_gap_summaries,
@@ -26,6 +28,8 @@ from ui.evidence import (
     build_trace_entries,
     format_ils_minor,
 )
+
+from ui.workspace import ChatMessage, WorkspaceState
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES_DIR = ROOT / "contracts" / "examples"
@@ -67,13 +71,13 @@ def _make_missing_gr_answer() -> Answer:
         gaps=[
             Gap(
                 kind="missing_gr",
-                field="gr_id",
-                expected="GR-9",
+                field="po_id",
+                expected="PO-9",
                 actual=None,
                 unit="id",
                 sources=[
                     DocKey(doc_type="invoice", doc_id="INV-9"),
-                    DocKey(doc_type="gr", doc_id="GR-9"),
+                    DocKey(doc_type="po", doc_id="PO-9"),
                 ],
             )
         ],
@@ -149,6 +153,10 @@ class EvidenceUnitTests(unittest.TestCase):
         self.assertFalse(cards["po"].missing)
         self.assertTrue(cards["gr"].missing)
         self.assertEqual("קבלת סחורה חסרה", cards["gr"].missing_reason)
+        inv_fields = {f.key: f for f in cards["invoice"].fields}
+        po_fields = {f.key: f for f in cards["po"].fields}
+        self.assertTrue(inv_fields["po_id"].highlighted)
+        self.assertTrue(po_fields["po_id"].highlighted)
 
     def test_rows_table_mapping(self) -> None:
         rows = [
@@ -158,6 +166,133 @@ class EvidenceUnitTests(unittest.TestCase):
         self.assertEqual(1, len(table))
         self.assertEqual("INV-2", table[0]["מזהה חשבונית"])
         self.assertEqual("חסומה", table[0]["סטטוס"])
+
+    def test_latest_answer_returns_none_after_failed_turn(self) -> None:
+        answer = _load_chat_answer("invoice-1.json")
+        state = WorkspaceState(
+            session_id="sess-1",
+            models=[],
+            selected_model_id="demo",
+            messages=[
+                ChatMessage(role="user", text="בדוק את INV-1"),
+                ChatMessage(role="assistant", text=answer.text, answer=answer),
+                ChatMessage(role="user", text="בדוק את INV-999"),
+                ChatMessage(role="assistant", text="שגיאה", answer=None),
+            ],
+        )
+        self.assertIsNone(_latest_answer(state))
+
+    def test_multiple_documents_of_same_type_are_all_kept(self) -> None:
+        inv = Invoice(
+            doc_type="invoice",
+            inv_id="INV-10",
+            po_id="PO-10",
+            supplier="Alpha",
+            item="SKU-X",
+            qty_billed=100,
+            unit_price_minor=1000,
+            inv_date=date(2026, 12, 2),
+        )
+        po = PurchaseOrder(
+            doc_type="po",
+            po_id="PO-10",
+            supplier="Alpha",
+            item="SKU-X",
+            qty_ordered=100,
+            unit_price_minor=1000,
+            po_date=date(2026, 11, 25),
+        )
+        gr1 = Receipt(
+            doc_type="gr",
+            gr_id="GR-10A",
+            po_id="PO-10",
+            item="SKU-X",
+            qty_received=60,
+            gr_date=date(2026, 11, 27),
+        )
+        gr2 = Receipt(
+            doc_type="gr",
+            gr_id="GR-10B",
+            po_id="PO-10",
+            item="SKU-X",
+            qty_received=40,
+            gr_date=date(2026, 11, 28),
+        )
+        answer = Answer(
+            state="answered",
+            text="תואמת.",
+            rows=[],
+            matches=[
+                Match(
+                    inv_id="INV-10",
+                    status="matched",
+                    gaps=[],
+                    documents=[
+                        DocKey(doc_type="invoice", doc_id="INV-10"),
+                        DocKey(doc_type="po", doc_id="PO-10"),
+                        DocKey(doc_type="gr", doc_id="GR-10A"),
+                        DocKey(doc_type="gr", doc_id="GR-10B"),
+                    ],
+                )
+            ],
+            documents=[inv, po, gr1, gr2],
+            trace=[],
+            model_requests=1,
+            pending=None,
+        )
+        cards = {c.doc_type: c for c in build_document_cards(answer)}
+        self.assertEqual(["GR-10A", "GR-10B"], [d.doc_id for d in cards["gr"].documents])
+
+    def test_gap_highlighting_matches_doc_id_not_only_doc_type(self) -> None:
+        gr1 = Receipt(
+            doc_type="gr",
+            gr_id="GR-11A",
+            po_id="PO-11",
+            item="SKU-X",
+            qty_received=50,
+            gr_date=date(2026, 11, 27),
+        )
+        gr2 = Receipt(
+            doc_type="gr",
+            gr_id="GR-11B",
+            po_id="PO-11",
+            item="SKU-Y",
+            qty_received=50,
+            gr_date=date(2026, 11, 28),
+        )
+        answer = Answer(
+            state="answered",
+            text="אי-התאמת פריט ב-GR-11B.",
+            rows=[],
+            matches=[
+                Match(
+                    inv_id="INV-11",
+                    status="blocked",
+                    gaps=[
+                        Gap(
+                            kind="item_mismatch",
+                            field="item",
+                            expected="SKU-X",
+                            actual="SKU-Y",
+                            unit="text",
+                            sources=[DocKey(doc_type="gr", doc_id="GR-11B")],
+                        )
+                    ],
+                    documents=[
+                        DocKey(doc_type="gr", doc_id="GR-11A"),
+                        DocKey(doc_type="gr", doc_id="GR-11B"),
+                    ],
+                )
+            ],
+            documents=[gr1, gr2],
+            trace=[],
+            model_requests=1,
+            pending=None,
+        )
+        cards = {c.doc_type: c for c in build_document_cards(answer)}
+        gr_entries = {e.doc_id: {f.key: f for f in e.fields} for e in cards["gr"].documents}
+        self.assertFalse(gr_entries["GR-11A"]["item"].highlighted)
+        self.assertTrue(gr_entries["GR-11B"]["item"].highlighted)
 
 
 class StreamlitEvidenceTests(unittest.TestCase):

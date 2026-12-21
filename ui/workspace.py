@@ -418,6 +418,9 @@ class WorkspaceState:
     resolved_action_ids: set[str] = field(default_factory=set)
     last_resolution: Resolution | None = None
     decision_error: str | None = None
+    is_loading: bool = False
+    last_error: Any = None
+    last_failure: TurnFailure | None = None
 
     def next_request_id(self, prefix: str = "req") -> str:
         self.request_counter += 1
@@ -517,4 +520,7 @@ def start_new_conversation(app: App, state: WorkspaceState) -> Result[Session]:
         state.resolved_action_ids.clear()
         state.last_resolution = None
         state.decision_error = None
+        state.is_loading = False
+        state.last_error = None
+        state.last_failure = None
     return res

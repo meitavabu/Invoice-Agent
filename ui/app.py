@@ -63,10 +63,17 @@ def _render_sidebar(app: App, state: WorkspaceState) -> None:
         state.selected_model_id = chosen_model
 
         if st.button("שיחה חדשה", width="stretch"):
-            start_new_conversation(app, state)
-            st.session_state["question_input"] = ""
-            st.session_state["decision_reason_input"] = ""
-            st.rerun()
+            res = start_new_conversation(app, state)
+            if res.ok:
+                st.session_state["question_input"] = ""
+                st.session_state["decision_reason_input"] = ""
+                st.session_state["invoices_table_version"] = (
+                    st.session_state.get("invoices_table_version", 0) + 1
+                )
+                st.session_state["last_table_selected_inv_id"] = None
+                st.rerun()
+            else:
+                st.error(res.error.message)
 
         st.caption(f"מזהה שיחה: `{state.session_id}`")
         if state.selected_inv_id:
@@ -95,21 +102,27 @@ def _render_invoices_panel(app: App, state: WorkspaceState) -> None:
         for row in rows
     ]
 
+    table_version = st.session_state.get("invoices_table_version", 0)
     selection = st.dataframe(
         table_data,
         width="stretch",
         hide_index=True,
         on_select="rerun",
         selection_mode="single-row",
-        key="invoices_table",
+        key=f"invoices_table_{table_version}",
     )
 
     selected_indices = selection.get("selection", {}).get("rows", []) if selection else []
-    if selected_indices:
-        chosen_row = rows[selected_indices[0]]
-        if state.selected_inv_id != chosen_row.inv_id:
-            select_invoice(state, chosen_row.inv_id)
+    chosen_inv_id = rows[selected_indices[0]].inv_id if selected_indices else None
+    last_table_inv_id = st.session_state.get("last_table_selected_inv_id")
+    if chosen_inv_id != last_table_inv_id:
+        st.session_state["last_table_selected_inv_id"] = chosen_inv_id
+        if chosen_inv_id is not None:
+            select_invoice(state, chosen_inv_id)
             st.session_state["question_input"] = state.draft_question
+        else:
+            state.selected_inv_id = None
+        st.rerun()
 
 
 def _render_chat_panel(app: App, state: WorkspaceState) -> None:
@@ -150,7 +163,7 @@ def _render_chat_panel(app: App, state: WorkspaceState) -> None:
 
 def _latest_answer(state: WorkspaceState) -> Answer | None:
     for msg in reversed(state.messages):
-        if msg.role == "assistant" and msg.answer is not None:
+        if msg.role == "assistant":
             return msg.answer
     return None
 

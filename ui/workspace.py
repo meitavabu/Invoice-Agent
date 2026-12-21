@@ -211,16 +211,10 @@ class FixtureApp:
                 model_requests=0,
             )
 
-        inv_id = args.selected_inv_id
-        if inv_id is None:
-            match = _INV_ID_PATTERN.search(args.message)
-            if match:
-                inv_id = match.group(1).upper()
-
-        if inv_id and inv_id in self._chat_by_inv:
-            return Success(ok=True, data=self._chat_by_inv[inv_id])
-
-        if "חסומ" in args.message or "blocked" in args.message.casefold():
+        match = _INV_ID_PATTERN.search(args.message)
+        if match:
+            inv_id = match.group(1).upper()
+        elif "חסומ" in args.message or "blocked" in args.message.casefold():
             blocked_rows = [r for r in self._rows if r.status == "blocked"]
             ids = ", ".join(r.inv_id for r in blocked_rows)
             text = (
@@ -241,6 +235,11 @@ class FixtureApp:
                     pending=None,
                 ),
             )
+        else:
+            inv_id = args.selected_inv_id
+
+        if inv_id and inv_id in self._chat_by_inv:
+            return Success(ok=True, data=self._chat_by_inv[inv_id])
 
         return Success(
             ok=True,

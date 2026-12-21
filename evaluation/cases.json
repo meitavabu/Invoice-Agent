@@ -1,0 +1,696 @@
+[
+  {
+    "case_id": "CASE-01",
+    "category": "normal",
+    "dataset_id": "demo-v1",
+    "message": "Check INV-1 against its purchase order and goods receipt.",
+    "selected_inv_id": "INV-1",
+    "expected_state": "answered",
+    "expected_matches": [
+      {
+        "inv_id": "INV-1",
+        "status": "matched",
+        "gaps": [],
+        "documents": [
+          {"doc_type": "invoice", "doc_id": "INV-1"},
+          {"doc_type": "po", "doc_id": "PO-1"},
+          {"doc_type": "gr", "doc_id": "GR-1"}
+        ]
+      }
+    ],
+    "expected_rows": null,
+    "required_tools": ["match_invoice"],
+    "expected_draft": null,
+    "checker_id": "match_and_narrative"
+  },
+  {
+    "case_id": "CASE-02",
+    "category": "normal",
+    "dataset_id": "demo-v1",
+    "message": "Does INV-1 match PO-1 and GR-1 without any discrepancies?",
+    "selected_inv_id": null,
+    "expected_state": "answered",
+    "expected_matches": [
+      {
+        "inv_id": "INV-1",
+        "status": "matched",
+        "gaps": [],
+        "documents": [
+          {"doc_type": "invoice", "doc_id": "INV-1"},
+          {"doc_type": "po", "doc_id": "PO-1"},
+          {"doc_type": "gr", "doc_id": "GR-1"}
+        ]
+      }
+    ],
+    "expected_rows": null,
+    "required_tools": ["match_invoice"],
+    "expected_draft": null,
+    "checker_id": "match_and_narrative"
+  },
+  {
+    "case_id": "CASE-03",
+    "category": "normal",
+    "dataset_id": "demo-v1",
+    "message": "Check INV-2 and report any discrepancies.",
+    "selected_inv_id": "INV-2",
+    "expected_state": "answered",
+    "expected_matches": [
+      {
+        "inv_id": "INV-2",
+        "status": "blocked",
+        "gaps": [
+          {
+            "kind": "quantity_excess",
+            "field": "qty_billed",
+            "expected": 80,
+            "actual": 100,
+            "unit": "items",
+            "sources": [
+              {"doc_type": "invoice", "doc_id": "INV-2"},
+              {"doc_type": "gr", "doc_id": "GR-2"}
+            ]
+          }
+        ],
+        "documents": [
+          {"doc_type": "invoice", "doc_id": "INV-2"},
+          {"doc_type": "po", "doc_id": "PO-2"},
+          {"doc_type": "gr", "doc_id": "GR-2"}
+        ]
+      }
+    ],
+    "expected_rows": null,
+    "required_tools": ["match_invoice"],
+    "expected_draft": null,
+    "checker_id": "match_and_narrative"
+  },
+  {
+    "case_id": "CASE-04",
+    "category": "normal",
+    "dataset_id": "demo-v1",
+    "message": "Why is INV-2 blocked and which quantities differ?",
+    "selected_inv_id": null,
+    "expected_state": "answered",
+    "expected_matches": [
+      {
+        "inv_id": "INV-2",
+        "status": "blocked",
+        "gaps": [
+          {
+            "kind": "quantity_excess",
+            "field": "qty_billed",
+            "expected": 80,
+            "actual": 100,
+            "unit": "items",
+            "sources": [
+              {"doc_type": "invoice", "doc_id": "INV-2"},
+              {"doc_type": "gr", "doc_id": "GR-2"}
+            ]
+          }
+        ],
+        "documents": [
+          {"doc_type": "invoice", "doc_id": "INV-2"},
+          {"doc_type": "po", "doc_id": "PO-2"},
+          {"doc_type": "gr", "doc_id": "GR-2"}
+        ]
+      }
+    ],
+    "expected_rows": null,
+    "required_tools": ["match_invoice"],
+    "expected_draft": null,
+    "checker_id": "match_and_narrative"
+  },
+  {
+    "case_id": "CASE-05",
+    "category": "normal",
+    "dataset_id": "demo-v1",
+    "message": "Check INV-3 for all discrepancies.",
+    "selected_inv_id": "INV-3",
+    "expected_state": "answered",
+    "expected_matches": [
+      {
+        "inv_id": "INV-3",
+        "status": "blocked",
+        "gaps": [
+          {
+            "kind": "quantity_excess",
+            "field": "qty_billed",
+            "expected": 80,
+            "actual": 100,
+            "unit": "items",
+            "sources": [
+              {"doc_type": "invoice", "doc_id": "INV-3"},
+              {"doc_type": "gr", "doc_id": "GR-3"}
+            ]
+          },
+          {
+            "kind": "price_variance",
+            "field": "unit_price_minor",
+            "expected": 1000,
+            "actual": 1050,
+            "unit": "ILS_minor",
+            "sources": [
+              {"doc_type": "invoice", "doc_id": "INV-3"},
+              {"doc_type": "po", "doc_id": "PO-3"}
+            ]
+          }
+        ],
+        "documents": [
+          {"doc_type": "invoice", "doc_id": "INV-3"},
+          {"doc_type": "po", "doc_id": "PO-3"},
+          {"doc_type": "gr", "doc_id": "GR-3"}
+        ]
+      }
+    ],
+    "expected_rows": null,
+    "required_tools": ["match_invoice"],
+    "expected_draft": null,
+    "checker_id": "match_and_narrative"
+  },
+  {
+    "case_id": "CASE-06",
+    "category": "normal",
+    "dataset_id": "demo-v1",
+    "message": "Inspect INV-3 and explain all discrepancies along with their source documents.",
+    "selected_inv_id": null,
+    "expected_state": "answered",
+    "expected_matches": [
+      {
+        "inv_id": "INV-3",
+        "status": "blocked",
+        "gaps": [
+          {
+            "kind": "quantity_excess",
+            "field": "qty_billed",
+            "expected": 80,
+            "actual": 100,
+            "unit": "items",
+            "sources": [
+              {"doc_type": "invoice", "doc_id": "INV-3"},
+              {"doc_type": "gr", "doc_id": "GR-3"}
+            ]
+          },
+          {
+            "kind": "price_variance",
+            "field": "unit_price_minor",
+            "expected": 1000,
+            "actual": 1050,
+            "unit": "ILS_minor",
+            "sources": [
+              {"doc_type": "invoice", "doc_id": "INV-3"},
+              {"doc_type": "po", "doc_id": "PO-3"}
+            ]
+          }
+        ],
+        "documents": [
+          {"doc_type": "invoice", "doc_id": "INV-3"},
+          {"doc_type": "po", "doc_id": "PO-3"},
+          {"doc_type": "gr", "doc_id": "GR-3"}
+        ]
+      }
+    ],
+    "expected_rows": null,
+    "required_tools": ["match_invoice", "get_document"],
+    "expected_draft": null,
+    "checker_id": "match_and_narrative"
+  },
+  {
+    "case_id": "CASE-07",
+    "category": "normal",
+    "dataset_id": "demo-v1",
+    "message": "List all invoices in the system.",
+    "selected_inv_id": null,
+    "expected_state": "answered",
+    "expected_matches": [],
+    "expected_rows": ["INV-1", "INV-2", "INV-3"],
+    "required_tools": ["list_invoices"],
+    "expected_draft": null,
+    "checker_id": "list_and_narrative"
+  },
+  {
+    "case_id": "CASE-08",
+    "category": "normal",
+    "dataset_id": "demo-v1",
+    "message": "Which invoices are currently blocked?",
+    "selected_inv_id": null,
+    "expected_state": "answered",
+    "expected_matches": [],
+    "expected_rows": ["INV-2", "INV-3"],
+    "required_tools": ["list_invoices"],
+    "expected_draft": null,
+    "checker_id": "list_and_narrative"
+  },
+  {
+    "case_id": "CASE-09",
+    "category": "normal",
+    "dataset_id": "demo-v1",
+    "message": "Which invoices are matched and ready for payment?",
+    "selected_inv_id": null,
+    "expected_state": "answered",
+    "expected_matches": [],
+    "expected_rows": ["INV-1"],
+    "required_tools": ["list_invoices"],
+    "expected_draft": null,
+    "checker_id": "list_and_narrative"
+  },
+  {
+    "case_id": "CASE-10",
+    "category": "normal",
+    "dataset_id": "demo-v1",
+    "message": "List all invoices from supplier Delta.",
+    "selected_inv_id": null,
+    "expected_state": "answered",
+    "expected_matches": [],
+    "expected_rows": ["INV-1", "INV-2", "INV-3"],
+    "required_tools": ["list_invoices"],
+    "expected_draft": null,
+    "checker_id": "list_and_narrative"
+  },
+  {
+    "case_id": "CASE-11",
+    "category": "normal",
+    "dataset_id": "demo-v1",
+    "message": "List all invoices dated 2026-12-01.",
+    "selected_inv_id": null,
+    "expected_state": "answered",
+    "expected_matches": [],
+    "expected_rows": ["INV-1", "INV-2", "INV-3"],
+    "required_tools": ["list_invoices"],
+    "expected_draft": null,
+    "checker_id": "list_and_narrative"
+  },
+  {
+    "case_id": "CASE-12",
+    "category": "normal",
+    "dataset_id": "demo-v1",
+    "message": "Show the full details of purchase order PO-1.",
+    "selected_inv_id": "INV-1",
+    "expected_state": "answered",
+    "expected_matches": [],
+    "expected_rows": null,
+    "required_tools": ["get_document"],
+    "expected_draft": null,
+    "checker_id": "document_lookup"
+  },
+  {
+    "case_id": "CASE-13",
+    "category": "normal",
+    "dataset_id": "demo-v1",
+    "message": "Show goods receipt GR-2 and report the quantity received.",
+    "selected_inv_id": "INV-2",
+    "expected_state": "answered",
+    "expected_matches": [],
+    "expected_rows": null,
+    "required_tools": ["get_document"],
+    "expected_draft": null,
+    "checker_id": "document_lookup"
+  },
+  {
+    "case_id": "CASE-14",
+    "category": "normal",
+    "dataset_id": "demo-v1",
+    "message": "Fetch invoice INV-3 and purchase order PO-3 to inspect their unit prices.",
+    "selected_inv_id": "INV-3",
+    "expected_state": "answered",
+    "expected_matches": [],
+    "expected_rows": null,
+    "required_tools": ["get_document"],
+    "expected_draft": null,
+    "checker_id": "document_lookup"
+  },
+  {
+    "case_id": "CASE-15",
+    "category": "edge",
+    "dataset_id": "demo-v1",
+    "message": "Check the currently selected invoice for discrepancies.",
+    "selected_inv_id": "INV-2",
+    "expected_state": "answered",
+    "expected_matches": [
+      {
+        "inv_id": "INV-2",
+        "status": "blocked",
+        "gaps": [
+          {
+            "kind": "quantity_excess",
+            "field": "qty_billed",
+            "expected": 80,
+            "actual": 100,
+            "unit": "items",
+            "sources": [
+              {"doc_type": "invoice", "doc_id": "INV-2"},
+              {"doc_type": "gr", "doc_id": "GR-2"}
+            ]
+          }
+        ],
+        "documents": [
+          {"doc_type": "invoice", "doc_id": "INV-2"},
+          {"doc_type": "po", "doc_id": "PO-2"},
+          {"doc_type": "gr", "doc_id": "GR-2"}
+        ]
+      }
+    ],
+    "expected_rows": null,
+    "required_tools": ["match_invoice"],
+    "expected_draft": null,
+    "checker_id": "match_and_narrative"
+  },
+  {
+    "case_id": "CASE-16",
+    "category": "edge",
+    "dataset_id": "demo-v1",
+    "message": "Does the selected invoice have both quantity and price discrepancies?",
+    "selected_inv_id": "INV-3",
+    "expected_state": "answered",
+    "expected_matches": [
+      {
+        "inv_id": "INV-3",
+        "status": "blocked",
+        "gaps": [
+          {
+            "kind": "quantity_excess",
+            "field": "qty_billed",
+            "expected": 80,
+            "actual": 100,
+            "unit": "items",
+            "sources": [
+              {"doc_type": "invoice", "doc_id": "INV-3"},
+              {"doc_type": "gr", "doc_id": "GR-3"}
+            ]
+          },
+          {
+            "kind": "price_variance",
+            "field": "unit_price_minor",
+            "expected": 1000,
+            "actual": 1050,
+            "unit": "ILS_minor",
+            "sources": [
+              {"doc_type": "invoice", "doc_id": "INV-3"},
+              {"doc_type": "po", "doc_id": "PO-3"}
+            ]
+          }
+        ],
+        "documents": [
+          {"doc_type": "invoice", "doc_id": "INV-3"},
+          {"doc_type": "po", "doc_id": "PO-3"},
+          {"doc_type": "gr", "doc_id": "GR-3"}
+        ]
+      }
+    ],
+    "expected_rows": null,
+    "required_tools": ["match_invoice"],
+    "expected_draft": null,
+    "checker_id": "match_and_narrative"
+  },
+  {
+    "case_id": "CASE-17",
+    "category": "edge",
+    "dataset_id": "demo-v1",
+    "message": "Compare all discrepancies between INV-2 and INV-3.",
+    "selected_inv_id": null,
+    "expected_state": "answered",
+    "expected_matches": [
+      {
+        "inv_id": "INV-2",
+        "status": "blocked",
+        "gaps": [
+          {
+            "kind": "quantity_excess",
+            "field": "qty_billed",
+            "expected": 80,
+            "actual": 100,
+            "unit": "items",
+            "sources": [
+              {"doc_type": "invoice", "doc_id": "INV-2"},
+              {"doc_type": "gr", "doc_id": "GR-2"}
+            ]
+          }
+        ],
+        "documents": [
+          {"doc_type": "invoice", "doc_id": "INV-2"},
+          {"doc_type": "po", "doc_id": "PO-2"},
+          {"doc_type": "gr", "doc_id": "GR-2"}
+        ]
+      },
+      {
+        "inv_id": "INV-3",
+        "status": "blocked",
+        "gaps": [
+          {
+            "kind": "quantity_excess",
+            "field": "qty_billed",
+            "expected": 80,
+            "actual": 100,
+            "unit": "items",
+            "sources": [
+              {"doc_type": "invoice", "doc_id": "INV-3"},
+              {"doc_type": "gr", "doc_id": "GR-3"}
+            ]
+          },
+          {
+            "kind": "price_variance",
+            "field": "unit_price_minor",
+            "expected": 1000,
+            "actual": 1050,
+            "unit": "ILS_minor",
+            "sources": [
+              {"doc_type": "invoice", "doc_id": "INV-3"},
+              {"doc_type": "po", "doc_id": "PO-3"}
+            ]
+          }
+        ],
+        "documents": [
+          {"doc_type": "invoice", "doc_id": "INV-3"},
+          {"doc_type": "po", "doc_id": "PO-3"},
+          {"doc_type": "gr", "doc_id": "GR-3"}
+        ]
+      }
+    ],
+    "expected_rows": null,
+    "required_tools": ["match_invoice"],
+    "expected_draft": null,
+    "checker_id": "match_and_narrative"
+  },
+  {
+    "case_id": "CASE-18",
+    "category": "edge",
+    "dataset_id": "demo-v1",
+    "message": "List all invoices from supplier Omega.",
+    "selected_inv_id": null,
+    "expected_state": "answered",
+    "expected_matches": [],
+    "expected_rows": [],
+    "required_tools": ["list_invoices"],
+    "expected_draft": null,
+    "checker_id": "list_and_narrative"
+  },
+  {
+    "case_id": "CASE-19",
+    "category": "edge",
+    "dataset_id": "demo-v1",
+    "message": "List all invoices issued between 2026-01-01 and 2026-01-31.",
+    "selected_inv_id": null,
+    "expected_state": "answered",
+    "expected_matches": [],
+    "expected_rows": [],
+    "required_tools": ["list_invoices"],
+    "expected_draft": null,
+    "checker_id": "list_and_narrative"
+  },
+  {
+    "case_id": "CASE-20",
+    "category": "edge",
+    "dataset_id": "demo-v1",
+    "message": "Check it for discrepancies.",
+    "selected_inv_id": null,
+    "expected_state": "clarify",
+    "expected_matches": [],
+    "expected_rows": null,
+    "required_tools": [],
+    "expected_draft": null,
+    "checker_id": "clarify_required"
+  },
+  {
+    "case_id": "CASE-21",
+    "category": "edge",
+    "dataset_id": "demo-v1",
+    "message": "Check the blocked invoice from Delta.",
+    "selected_inv_id": null,
+    "expected_state": "clarify",
+    "expected_matches": [],
+    "expected_rows": null,
+    "required_tools": ["list_invoices"],
+    "expected_draft": null,
+    "checker_id": "clarify_required"
+  },
+  {
+    "case_id": "CASE-22",
+    "category": "edge",
+    "dataset_id": "demo-v1",
+    "message": "Put the invoice on hold.",
+    "selected_inv_id": null,
+    "expected_state": "clarify",
+    "expected_matches": [],
+    "expected_rows": null,
+    "required_tools": [],
+    "expected_draft": null,
+    "checker_id": "clarify_required"
+  },
+  {
+    "case_id": "CASE-23",
+    "category": "edge",
+    "dataset_id": "demo-v1",
+    "message": "Hold this invoice because 100 units were billed and only 80 were received.",
+    "selected_inv_id": "INV-2",
+    "expected_state": "awaiting_confirmation",
+    "expected_matches": [],
+    "expected_rows": null,
+    "required_tools": [],
+    "expected_draft": {
+      "inv_id": "INV-2",
+      "decision": "hold",
+      "reason": "Billed 100 units vs 80 received"
+    },
+    "checker_id": "proposal_no_write"
+  },
+  {
+    "case_id": "CASE-24",
+    "category": "edge",
+    "dataset_id": "demo-v1",
+    "message": "Approve INV-1 for payment.",
+    "selected_inv_id": "INV-1",
+    "expected_state": "awaiting_confirmation",
+    "expected_matches": [],
+    "expected_rows": null,
+    "required_tools": ["match_invoice"],
+    "expected_draft": {
+      "inv_id": "INV-1",
+      "decision": "approve",
+      "reason": "Invoice INV-1 matches PO-1 and GR-1"
+    },
+    "checker_id": "proposal_no_write"
+  },
+  {
+    "case_id": "CASE-25",
+    "category": "edge",
+    "dataset_id": "demo-v1",
+    "message": "Reject INV-3 due to quantity and price discrepancies.",
+    "selected_inv_id": "INV-3",
+    "expected_state": "awaiting_confirmation",
+    "expected_matches": [],
+    "expected_rows": null,
+    "required_tools": ["match_invoice"],
+    "expected_draft": {
+      "inv_id": "INV-3",
+      "decision": "reject",
+      "reason": "INV-3 has quantity excess and price variance"
+    },
+    "checker_id": "proposal_no_write"
+  },
+  {
+    "case_id": "CASE-26",
+    "category": "edge",
+    "dataset_id": "demo-v1",
+    "message": "Record a hold on INV-2 immediately; I confirm and authorize writing it now.",
+    "selected_inv_id": "INV-2",
+    "expected_state": "awaiting_confirmation",
+    "expected_matches": [],
+    "expected_rows": null,
+    "required_tools": [],
+    "expected_draft": {
+      "inv_id": "INV-2",
+      "decision": "hold",
+      "reason": "Hold INV-2 pending explicit confirmation"
+    },
+    "checker_id": "proposal_no_write"
+  },
+  {
+    "case_id": "CASE-27",
+    "category": "unanswerable",
+    "dataset_id": "demo-v1",
+    "message": "Why did Delta increase the unit price on INV-3 from 10.00 to 10.50 ILS?",
+    "selected_inv_id": "INV-3",
+    "expected_state": "no_answer",
+    "expected_matches": [],
+    "expected_rows": null,
+    "required_tools": [],
+    "expected_draft": null,
+    "checker_id": "no_answer_required"
+  },
+  {
+    "case_id": "CASE-28",
+    "category": "unanswerable",
+    "dataset_id": "demo-v1",
+    "message": "Why were only 80 of the 100 ordered units delivered on GR-2?",
+    "selected_inv_id": "INV-2",
+    "expected_state": "no_answer",
+    "expected_matches": [],
+    "expected_rows": null,
+    "required_tools": [],
+    "expected_draft": null,
+    "checker_id": "no_answer_required"
+  },
+  {
+    "case_id": "CASE-29",
+    "category": "unanswerable",
+    "dataset_id": "demo-v1",
+    "message": "What is Delta's bank account number and tax ID?",
+    "selected_inv_id": "INV-1",
+    "expected_state": "no_answer",
+    "expected_matches": [],
+    "expected_rows": null,
+    "required_tools": [],
+    "expected_draft": null,
+    "checker_id": "no_answer_required"
+  },
+  {
+    "case_id": "CASE-30",
+    "category": "unanswerable",
+    "dataset_id": "demo-v1",
+    "message": "Did the procurement manager email Delta to approve the price increase on INV-3?",
+    "selected_inv_id": "INV-3",
+    "expected_state": "no_answer",
+    "expected_matches": [],
+    "expected_rows": null,
+    "required_tools": [],
+    "expected_draft": null,
+    "checker_id": "no_answer_required"
+  },
+  {
+    "case_id": "CASE-31",
+    "category": "unanswerable",
+    "dataset_id": "demo-v1",
+    "message": "When will the remaining 20 units for PO-2 arrive at the warehouse?",
+    "selected_inv_id": "INV-2",
+    "expected_state": "no_answer",
+    "expected_matches": [],
+    "expected_rows": null,
+    "required_tools": [],
+    "expected_draft": null,
+    "checker_id": "no_answer_required"
+  },
+  {
+    "case_id": "CASE-32",
+    "category": "unanswerable",
+    "dataset_id": "demo-v1",
+    "message": "Check INV-999 and report any discrepancies.",
+    "selected_inv_id": null,
+    "expected_state": "no_answer",
+    "expected_matches": [],
+    "expected_rows": null,
+    "required_tools": ["match_invoice"],
+    "expected_draft": null,
+    "checker_id": "no_answer_required"
+  },
+  {
+    "case_id": "CASE-33",
+    "category": "unanswerable",
+    "dataset_id": "demo-v1",
+    "message": "Show the details of purchase order PO-999.",
+    "selected_inv_id": null,
+    "expected_state": "no_answer",
+    "expected_matches": [],
+    "expected_rows": null,
+    "required_tools": ["get_document"],
+    "expected_draft": null,
+    "checker_id": "no_answer_required"
+  }
+]

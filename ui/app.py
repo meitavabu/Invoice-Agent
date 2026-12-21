@@ -53,11 +53,11 @@ html, body, [data-testid="stAppViewContainer"], [data-testid="stSidebar"] {
 
 
 def _create_default_app() -> App:
-    """Use the live Groq-backed App when GROQ_API_KEY is configured, else FixtureApp."""
+    """Use the live App when GEMINI_API_KEY (or GROQ_API_KEY) is configured, else FixtureApp."""
     if os.getenv("INVOICE_AGENT_MODE", "").strip().lower() == "fixture":
         return FixtureApp()
     settings = Settings()
-    if settings.groq_api_key and settings.groq_api_key.get_secret_value().strip():
+    if settings.has_live_key():
         return create_live_app(settings=settings)
     return FixtureApp()
 
@@ -103,7 +103,11 @@ def _render_sidebar(app: App, state: WorkspaceState) -> None:
             else:
                 st.error(res.error.message)
 
-        mode_label = "חי (Groq)" if isinstance(app, LiveApp) else "הדגמה מקומית (Fixtures)"
+        mode_label = (
+            f"חי ({app._settings.active_provider_name()})"
+            if isinstance(app, LiveApp)
+            else "הדגמה מקומית (Fixtures)"
+        )
         st.caption(f"מצב עבודה: {mode_label}")
         st.caption(f"מזהה שיחה: `{state.session_id}`")
         if state.selected_inv_id:

@@ -1,13 +1,14 @@
-"""Single-request Groq adapter. Each complete() call counts as one API attempt."""
+"""Single-request OpenAI-compatible model adapter (Google AI Studio default, Groq fallback)."""
 from collections.abc import Callable
+from typing import Any
 
 import httpx
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from agent.settings import Settings
+from agent.settings import GEMINI_ENDPOINT, Settings
 from contracts.contract import Fault, ModelOption, Success
 
-ENDPOINT = "https://api.groq.com/openai/v1/chat/completions"
+ENDPOINT = GEMINI_ENDPOINT
 
 
 class FunctionCall(BaseModel):
@@ -16,12 +17,17 @@ class FunctionCall(BaseModel):
 
 
 class ToolCall(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
     id: str
     type: str
     function: FunctionCall
+    extra_content: dict[str, Any] | None = None
 
 
 class AssistantMessage(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
     role: str
     content: str | None = None
     tool_calls: list[ToolCall] = Field(default_factory=list)
@@ -30,6 +36,10 @@ class AssistantMessage(BaseModel):
         message = self.model_dump()
         if not self.tool_calls:
             del message["tool_calls"]
+        else:
+            message["tool_calls"] = [
+                tc.model_dump(exclude_none=True) for tc in self.tool_calls
+            ]
         return message
 
 
@@ -113,20 +123,22 @@ def complete(settings: Settings, messages: list[dict], tools: list[dict], *,
     if model not in (settings.primary_model, settings.comparison_model):
         raise ProviderError(Fault(code="invalid_input", message="המודל המבוקש אינו מוגדר.", retryable=False))
     key = settings.live_key()
+    endpoint = settings.active_endpoint()
+    provider = settings.active_provider_name()
     payload = {"model": model, "messages": messages, "temperature": 0}
     if tools:
         payload.update(tools=tools, tool_choice="auto")
     post = client.post if client else httpx.post
     try:
-        response = post(ENDPOINT, headers={"Authorization": f"Bearer {key}"}, json=payload, timeout=45)
+        response = post(endpoint, headers={"Authorization": f"Bearer {key}"}, json=payload, timeout=45)
     except httpx.RequestError:
-        raise ProviderError(Fault(code="model_unavailable", message="החיבור ל־Groq נכשל.", retryable=True)) from None
+        raise ProviderError(Fault(code="model_unavailable", message=f"החיבור ל־{provider} נכשל.", retryable=True)) from None
     if response.status_code == 429:
-        raise ProviderError(Fault(code="rate_limited", message="מכסת Groq הושגה. נסו שוב מאוחר יותר.", retryable=True))
+        raise ProviderError(Fault(code="rate_limited", message=f"מכסת {provider} הושגה. נסו שוב מאוחר יותר.", retryable=True))
     if not response.is_success:
         status = response.status_code
-        raise ProviderError(Fault(code="model_unavailable", message=f"בקשת Groq נכשלה (HTTP {status}).", retryable=status >= 500))
+        raise ProviderError(Fault(code="model_unavailable", message=f"בקשת {provider} נכשלה (HTTP {status}).", retryable=status >= 500))
     try:
         return Completion.model_validate_json(response.content).choices[0].message
     except ValidationError:
-        raise ProviderError(Fault(code="model_unavailable", message="התקבלה תשובה לא תקינה מ־Groq.", retryable=False)) from None
+        raise ProviderError(Fault(code="model_unavailable", message=f"התקבלה תשובה לא תקינה מ־{provider}.", retryable=False)) from None

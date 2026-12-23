@@ -28,13 +28,16 @@ from ui.decisions import (
     DECISION_DONE_LABELS,
     DECISION_LABELS,
     DECISION_ORDER,
+    advance_queue,
     build_decisions_table,
+    clear_queue,
     confirm_all,
     decide_now,
     decisions_by_invoice,
     fetch_decisions,
     propose_decision,
     resolve_and_advance,
+    skip_queued,
 )
 from ui.evidence import (
     EVIDENCE_CSS,
@@ -472,6 +475,46 @@ def _render_pending_card(app: App, state: WorkspaceState, rows_by_id: dict[str, 
             st.caption("בתור יש אישור של חשבונית חסומה, ולכן כל הצעה מאושרת בנפרד.")
 
 
+def _render_queued_card(app: App, state: WorkspaceState) -> None:
+    """Recovery controls when queued drafts remain but no proposal is active."""
+    head = state.queued[0]
+    remaining = state.queued[1:]
+    with st.container(border=True):
+        st.markdown("**הצעה ממתינה בתור**")
+        st.markdown(
+            f"{DECISION_LABELS.get(head.decision, head.decision)} לחשבונית "
+            f"`{head.inv_id}` · נימוק: {head.reason}"
+        )
+        if remaining:
+            others = ", ".join(
+                f"{DECISION_LABELS.get(item.decision, item.decision)} ל־{item.inv_id}"
+                for item in remaining
+            )
+            st.caption(f"אחריה בתור: {others}")
+        cols = st.columns(3 if remaining else 2)
+        with cols[0]:
+            if st.button("נסה שוב", key="retry_queue_btn", type="primary", width="stretch"):
+                advance_queue(app, state)
+                st.rerun()
+        if remaining:
+            with cols[1]:
+                if st.button("דלג", key="skip_queue_btn", width="stretch"):
+                    skip_queued(app, state)
+                    state.notice = f"דילגנו על ההצעה ל־{head.inv_id}."
+                    st.rerun()
+            with cols[2]:
+                if st.button("בטל את התור", key="clear_queue_btn", width="stretch"):
+                    clear_queue(state)
+                    state.notice = "ההצעות שבתור בוטלו. לא נרשם דבר נוסף."
+                    st.rerun()
+        else:
+            with cols[1]:
+                if st.button("בטל", key="clear_queue_btn", width="stretch"):
+                    clear_queue(state)
+                    state.notice = f"ההצעה ל־{head.inv_id} בוטלה. לא נרשם דבר."
+                    st.rerun()
+
+
 def _render_samples(questions: tuple[str, ...], *, key_prefix: str) -> None:
     for idx, question in enumerate(questions):
         if st.button(question, key=f"{key_prefix}_{idx}", width="stretch", icon=":material/chat:"):
@@ -516,6 +559,8 @@ def _render_chat_panel(
     latest = _latest_answer(state)
     if state.pending_action is not None:
         _render_pending_card(app, state, {row.inv_id: row for row in rows})
+    elif state.queued:
+        _render_queued_card(app, state)
     elif latest is not None and len(latest.matches) == 1:
         _render_decision_bar(app, state, len(state.messages), latest, latest.matches[0], decided)
 

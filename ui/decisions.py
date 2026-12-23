@@ -172,11 +172,35 @@ def fetch_decisions(app: App, session_id: str) -> Result[list[Recorded]]:
 
 
 def advance_queue(app: App, state: WorkspaceState) -> Result[Pending] | None:
-    """Turn the next queued proposal into the active one, if nothing is pending."""
+    """Turn the next queued proposal into the active one, if nothing is pending.
+
+    Peeks before calling ``propose_decision`` and only pops once promotion succeeds
+    so a failure never drops the draft.
+    """
     if state.pending_action is not None or not state.queued:
         return None
-    draft = state.queued.pop(0)
-    return propose_decision(app, state, draft.inv_id, draft.decision, draft.reason)
+    draft = state.queued[0]
+    res = propose_decision(app, state, draft.inv_id, draft.decision, draft.reason)
+    if res.ok:
+        state.queued.pop(0)
+    return res
+
+
+def skip_queued(app: App, state: WorkspaceState) -> Result[Pending] | None:
+    """Drop the head queued draft and attempt to promote the next one."""
+    if not state.queued:
+        return None
+    state.queued.pop(0)
+    state.decision_error = None
+    return advance_queue(app, state)
+
+
+def clear_queue(state: WorkspaceState) -> int:
+    """Discard all remaining queued drafts and clear any queue error."""
+    count = len(state.queued)
+    state.queued.clear()
+    state.decision_error = None
+    return count
 
 
 def resolve_and_advance(
@@ -203,7 +227,9 @@ def confirm_all(app: App, state: WorkspaceState) -> int:
         if res is None or not res.ok:
             break
         recorded += 1
-        advance_queue(app, state)
+        next_res = advance_queue(app, state)
+        if next_res is not None and not next_res.ok:
+            break
     return recorded
 
 

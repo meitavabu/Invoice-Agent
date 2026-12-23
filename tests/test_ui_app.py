@@ -16,8 +16,16 @@ from streamlit.testing.v1 import AppTest
 from agent.models import AssistantMessage, FunctionCall, ToolCall
 from agent.service import create_live_app
 from agent.settings import Settings
-from contracts.contract import Draft, Session
-from ui.decisions import advance_queue, confirm_all, decide_now, resolve_and_advance
+from contracts.contract import Draft, Failed, Fault, Session
+from ui.decisions import (
+    advance_queue,
+    clear_queue,
+    confirm_all,
+    decide_now,
+    propose_decision,
+    resolve_and_advance,
+    skip_queued,
+)
 from ui.workspace import FixtureApp, init_workspace
 
 APP_FILE = str(Path(__file__).resolve().parents[1] / "ui" / "app.py")
@@ -93,6 +101,59 @@ class QueueHelpersTests(unittest.TestCase):
             ["INV-2", "INV-3"],
             [d.inv_id for d in app.list_decisions(Session(session_id=state.session_id)).data],
         )
+
+    def test_advance_queue_and_confirm_all_preserve_drafts_on_propose_failure(self) -> None:
+        class _FailingProposeFixtureApp(FixtureApp):
+            def __init__(self, fail_inv_id: str) -> None:
+                super().__init__()
+                self._fail_inv_id = fail_inv_id
+
+            def propose(self, args):
+                if args.draft.inv_id == self._fail_inv_id:
+                    return Failed(
+                        ok=False,
+                        error=Fault(code="tool_failed", message="storage unavailable", retryable=True),
+                    )
+                return super().propose(args)
+
+        app = _FailingProposeFixtureApp("INV-2")
+        state = init_workspace(app)
+
+        state.queued = [
+            Draft(inv_id="INV-2", decision="hold", reason="חויבו 100 והתקבלו 80"),
+            Draft(inv_id="INV-3", decision="reject", reason="שני פערים"),
+        ]
+        res = advance_queue(app, state)
+        self.assertIsNotNone(res)
+        self.assertFalse(res.ok)
+        self.assertIsNone(state.pending_action)
+        self.assertEqual(["INV-2", "INV-3"], [d.inv_id for d in state.queued])
+        self.assertIsNotNone(state.decision_error)
+
+        skipped = skip_queued(app, state)
+        self.assertIsNotNone(skipped)
+        self.assertTrue(skipped.ok)
+        self.assertEqual("INV-3", state.pending_action.inv_id)
+        self.assertEqual([], state.queued)
+        self.assertIsNone(state.decision_error)
+
+        # Reset pending action and verify confirm_all stops and keeps remaining queued drafts.
+        resolve_and_advance(app, state, "cancel")
+        prop = propose_decision(app, state, "INV-1", "approve", "תואמת")
+        self.assertTrue(prop.ok)
+        state.queued = [
+            Draft(inv_id="INV-2", decision="hold", reason="חויבו 100 והתקבלו 80"),
+            Draft(inv_id="INV-3", decision="reject", reason="שני פערים"),
+        ]
+        self.assertEqual(1, confirm_all(app, state))
+        self.assertIsNone(state.pending_action)
+        self.assertEqual(["INV-2", "INV-3"], [d.inv_id for d in state.queued])
+        self.assertIsNotNone(state.decision_error)
+        self.assertEqual(["INV-1"], [d.inv_id for d in app.list_decisions(Session(session_id=state.session_id)).data])
+
+        self.assertEqual(2, clear_queue(state))
+        self.assertEqual([], state.queued)
+        self.assertIsNone(state.decision_error)
 
 
 class WorkspaceAppTests(unittest.TestCase):
@@ -223,6 +284,53 @@ class WorkspaceAppTests(unittest.TestCase):
             at = _ask(_run(app), "בדוק את INV-001")
             self.assertFalse(at.exception)
             self.assertTrue(any("מכסת" in e.value or "קצב" in e.value for e in at.error))
+
+    def test_failed_queue_promotion_keeps_remaining_queue_recoverable(self) -> None:
+        with TemporaryDirectory() as tmp_dir:
+            app, _ = _live_app(tmp_dir, [
+                AssistantMessage(role="assistant", tool_calls=[
+                    _call("w1", "record_decision", '{"inv_id":"INV-001","decision":"approve","reason":"תואמת"}'),
+                    _call("w2", "record_decision", '{"inv_id":"INV-031","decision":"approve","reason":"תואמת"}'),
+                    _call("w3", "record_decision", '{"inv_id":"INV-032","decision":"approve","reason":"תואמת"}'),
+                ]),
+            ])
+            real_propose = app.propose
+            failures_left = {"INV-031": 1}
+
+            def flaky_propose(req):
+                if failures_left.get(req.draft.inv_id, 0) > 0:
+                    failures_left[req.draft.inv_id] -= 1
+                    return Failed(
+                        ok=False,
+                        error=Fault(code="tool_failed", message="temporary failure", retryable=True),
+                    )
+                return real_propose(req)
+
+            app.propose = flaky_propose
+            at = _ask(_run(app), "תאשר את INV-001, INV-031 ו-INV-032")
+            state = at.session_state["workspace_state"]
+            self.assertEqual("INV-001", state.pending_action.inv_id)
+            self.assertEqual(["INV-031", "INV-032"], [d.inv_id for d in state.queued])
+
+            at = _button(at, "אשר רישום").click().run()
+            self.assertFalse(at.exception)
+            recorded = (Path(tmp_dir) / "decisions.csv").read_text(encoding="utf-8")
+            self.assertIn("INV-001,approve", recorded)
+            state = at.session_state["workspace_state"]
+            self.assertIsNone(state.pending_action)
+            self.assertEqual(["INV-031", "INV-032"], [d.inv_id for d in state.queued])
+            self.assertTrue(at.error)
+            self.assertIn("נסה שוב", [b.label for b in at.button])
+            self.assertIn("דלג", [b.label for b in at.button])
+            self.assertIn("בטל את התור", [b.label for b in at.button])
+
+            at = _button(at, "נסה שוב").click().run()
+            self.assertFalse(at.exception)
+            state = at.session_state["workspace_state"]
+            self.assertEqual("INV-031", state.pending_action.inv_id)
+            self.assertEqual(["INV-032"], [d.inv_id for d in state.queued])
+            self.assertEqual([], list(at.error))
+            self.assertIn("אשר רישום", [b.label for b in at.button])
 
 
 if __name__ == "__main__":

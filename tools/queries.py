@@ -53,6 +53,8 @@ def resolve_supplier(query: str, known: Iterable[str]) -> list[str]:
     candidates: list[str] = []
     for name in names:
         tokens = _supplier_tokens(name)
+        if not tokens:
+            continue
         contained = set(wanted) <= set(tokens) or set(tokens) <= set(wanted)
         ratio = SequenceMatcher(None, " ".join(wanted), " ".join(tokens)).ratio()
         if contained or ratio >= _TYPO_RATIO:

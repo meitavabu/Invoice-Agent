@@ -157,6 +157,28 @@ class QueriesTests(unittest.TestCase):
         self.assertEqual("not_found", unknown.error.code)
         self.assertIn("Delta", unknown.error.message)
 
+    def test_supplier_with_only_legal_suffixes_does_not_match_unrelated_queries(self):
+        invoices = [
+            _inv("INV-01", po_id="PO-1", supplier="Delta", inv_date=date(2026, 12, 1), qty_billed=100),
+            _inv("INV-02", po_id="PO-2", supplier="Company Ltd.", inv_date=date(2026, 12, 1), qty_billed=100),
+            _inv("INV-03", po_id="PO-3", supplier="Co.", inv_date=date(2026, 12, 2), qty_billed=100),
+        ]
+        pos = [_po("PO-1"), _po("PO-2"), _po("PO-3")]
+        grs = [
+            _gr("GR-1", po_id="PO-1", qty_received=100),
+            _gr("GR-2", po_id="PO-2", qty_received=100),
+            _gr("GR-3", po_id="PO-3", qty_received=100),
+        ]
+        queries = DocumentQueries(invoices=invoices, purchase_orders=pos, receipts=grs)
+
+        unknown = queries.list_invoices(Filters(supplier="NonExistent"))
+        self.assertFalse(unknown.ok)
+        self.assertEqual("not_found", unknown.error.code)
+
+        fuzzy = queries.list_invoices(Filters(supplier="Dellta"))
+        self.assertTrue(fuzzy.ok)
+        self.assertEqual(["INV-01"], [row.inv_id for row in fuzzy.data])
+
     def test_rows_carry_issue_kinds_and_total(self):
         invoices = [
             _inv("INV-01", po_id="PO-1", supplier="Delta", inv_date=date(2026, 12, 1), qty_billed=100),

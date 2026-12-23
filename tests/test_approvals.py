@@ -1040,8 +1040,12 @@ class ApprovalTests(unittest.TestCase):
         self.assertEqual([], turn_res.data.trace)
         self.assertEqual([], store.list_decisions())
         self.assertIn("INV-3", turn_res.data.text)
-        self.assertIn("reject", turn_res.data.text)
-        self.assertIn("separate confirmation", turn_res.data.text)
+        # The second proposal is carried as structured data, not only as text, so the
+        # UI can offer it for its own confirmation after the first one is resolved.
+        self.assertEqual(
+            [("INV-3", "reject")],
+            [(item.inv_id, item.decision) for item in turn_res.data.queued],
+        )
 
         confirm = coordinator.resolve(
             Resolve(

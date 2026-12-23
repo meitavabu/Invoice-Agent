@@ -1,4 +1,5 @@
 """The shared configuration for local development and hosted environments."""
+from datetime import date
 from pathlib import Path
 
 from pydantic import SecretStr, model_validator
@@ -24,6 +25,9 @@ class Settings(BaseSettings):
     api_endpoint: str | None = None
     primary_model: Id = "gemini-3-flash-preview"
     comparison_model: Id = "gemini-3.5-flash-lite"
+    # The date the agent treats as "today". Unset: the dataset's own scenario date
+    # (two days after its latest invoice), so "this month" and "last week" have data.
+    agent_today: date | None = None
 
     @model_validator(mode="after")
     def distinct_models(self):

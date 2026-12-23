@@ -16,6 +16,7 @@ from contracts.contract import (
     Command,
     DocKey,
     Document,
+    Draft,
     Empty,
     Failed,
     Fault,
@@ -39,11 +40,21 @@ from contracts.contract import (
 
 EXAMPLES_DIR = Path(__file__).resolve().parents[1] / "contracts" / "examples"
 
+# Sample questions for the offline fixture data (three invoices).
 SAMPLE_QUESTIONS: tuple[str, ...] = (
     "בדוק את INV-1",
     "בדוק את INV-2",
     "בדוק את INV-3",
     "אילו חשבוניות חסומות כרגע?",
+)
+
+# Sample questions for the live dataset: one of each kind of task the agent handles.
+LIVE_SAMPLE_QUESTIONS: tuple[str, ...] = (
+    "בדוק את INV-003",
+    "אילו חשבוניות של Delta חסומות, ולמה?",
+    "יש חשבוניות כפולות?",
+    "תאשר את INV-001",
+    "למה הספק העלה מחירים?",
 )
 
 _INV_ID_PATTERN = re.compile(r"\b(INV-\d+)\b", re.IGNORECASE)
@@ -415,6 +426,8 @@ class WorkspaceState:
     messages: list[ChatMessage] = field(default_factory=list)
     request_counter: int = 0
     pending_action: Pending | None = None
+    queued: list[Draft] = field(default_factory=list)
+    notice: str | None = None
     resolved_action_ids: set[str] = field(default_factory=set)
     last_resolution: Resolution | None = None
     decision_error: str | None = None
@@ -457,25 +470,39 @@ def select_sample_question(state: WorkspaceState, question: str) -> None:
     state.selected_inv_id = match.group(1).upper() if match else None
 
 
-def send_question(app: App, state: WorkspaceState, message: str) -> TurnResult:
-    """Send a question through App.chat and append the turn to chat history."""
+_UNSET: Any = object()
+
+
+def send_question(
+    app: App,
+    state: WorkspaceState,
+    message: str,
+    *,
+    selected_inv_id: Any = _UNSET,
+) -> TurnResult:
+    """Send a question through App.chat and append the turn to chat history.
+
+    ``selected_inv_id`` overrides the table selection for this turn only (a sample
+    question about all invoices must not carry the row that happens to be selected).
+    """
     cleaned = message.strip()
     if not cleaned:
         raise ValueError("Question must not be empty")
+    selection = state.selected_inv_id if selected_inv_id is _UNSET else selected_inv_id
 
     turn = Turn(
         session_id=state.session_id,
         request_id=state.next_request_id("turn"),
         model_id=state.selected_model_id,
         message=cleaned,
-        selected_inv_id=state.selected_inv_id,
+        selected_inv_id=selection,
     )
     state.messages.append(
         ChatMessage(
             role="user",
             text=cleaned,
             model_id=state.selected_model_id,
-            selected_inv_id=state.selected_inv_id,
+            selected_inv_id=selection,
         )
     )
     result = app.chat(turn)
@@ -485,12 +512,13 @@ def send_question(app: App, state: WorkspaceState, message: str) -> TurnResult:
                 role="assistant",
                 text=result.data.text,
                 model_id=state.selected_model_id,
-                selected_inv_id=state.selected_inv_id,
+                selected_inv_id=selection,
                 answer=result.data,
             )
         )
         if result.data.pending is not None:
             state.pending_action = result.data.pending
+            state.queued = list(result.data.queued)
             state.last_resolution = None
             state.decision_error = None
     else:
@@ -499,7 +527,7 @@ def send_question(app: App, state: WorkspaceState, message: str) -> TurnResult:
                 role="assistant",
                 text=f"שגיאה ({result.error.code}): {result.error.message}",
                 model_id=state.selected_model_id,
-                selected_inv_id=state.selected_inv_id,
+                selected_inv_id=selection,
             )
         )
     state.draft_question = ""
@@ -517,6 +545,8 @@ def start_new_conversation(app: App, state: WorkspaceState) -> Result[Session]:
         state.selected_inv_id = None
         state.draft_question = ""
         state.pending_action = None
+        state.queued = []
+        state.notice = None
         state.resolved_action_ids.clear()
         state.last_resolution = None
         state.decision_error = None

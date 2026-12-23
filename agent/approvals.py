@@ -760,7 +760,8 @@ class ApprovalCoordinator:
 
             if not assistant_msg.tool_calls:
                 text = (assistant_msg.content or "").strip()
-                if not text:
+                final = parse_final_text(text) if text else None
+                if final is None or not final.text:
                     return _turn_failure(
                         Fault(
                             code="model_unavailable",
@@ -770,7 +771,6 @@ class ApprovalCoordinator:
                         trace=trace,
                         model_requests=model_requests,
                     )
-                final = parse_final_text(text)
                 session.history.append({"role": "user", "content": user_content})
                 session.history.append({"role": "assistant", "content": final.text})
                 return self._cache(

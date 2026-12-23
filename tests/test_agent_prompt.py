@@ -155,6 +155,26 @@ class LiveTurnTests(unittest.TestCase):
             self.assertEqual(2, res.model_requests)
             self.assertEqual(["match_invoice"], [call.tool for call in res.trace])
 
+    def test_tag_only_answered_reply_fails_cleanly_without_mutating_history(self) -> None:
+        for raw in ("[answered]", "[answered recommend=hold]"):
+            with self.subTest(raw=raw), TemporaryDirectory() as tmp_dir:
+                app, _, settings, sid = self._app(
+                    [AssistantMessage(role="assistant", content=raw)],
+                    tmp_dir,
+                )
+                res = app.chat(
+                    Turn(
+                        session_id=sid,
+                        request_id="t1",
+                        model_id=settings.primary_model,
+                        message="בדוק את INV-002",
+                    )
+                )
+                self.assertFalse(res.ok)
+                self.assertEqual("model_unavailable", res.error.code)
+                self.assertTrue(res.error.retryable)
+                self.assertEqual([], app._coordinator._sessions[sid].history)
+
 
 if __name__ == "__main__":
     unittest.main()

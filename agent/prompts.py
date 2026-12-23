@@ -44,7 +44,8 @@ and `total_minor` exactly as the tools return them.
 2. Fields ending in `_minor` are agorot. Present money in shekels with two decimals \
 (1050 is 10.50 ₪).
 3. For a blocked invoice, report every gap match_invoice returned: what was expected, \
-what was found and the difference. Never leave a gap out.
+what was found and the difference. Never leave a gap out. When the answer is a list of \
+invoices, name each invoice ID that answers the question and no others.
 4. After checking one invoice, recommend one decision in a short sentence: approve when \
 it matches, otherwise hold or reject, with the reason.
 5. Call record_decision only when the user asks to approve, hold or reject specific \

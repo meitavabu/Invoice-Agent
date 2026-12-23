@@ -1,359 +1,159 @@
-"""Tests for the Epic 4 Task 1 evaluation case suite and deterministic checkers."""
+"""Tests for the evaluation cases and the deterministic checkers."""
 from __future__ import annotations
 
-import json
-import unittest
+from collections import Counter
 from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
 
-from pydantic import TypeAdapter
-
-from contracts.contract import Case, Run, TurnResult
-from evaluation.checkers import CHECKERS, CheckOutcome, evaluate_case, get_checker, load_cases
-
-ROOT = Path(__file__).resolve().parents[1]
-EXAMPLES = ROOT / "contracts" / "examples"
-
-
-def _load_examples(filename: str) -> list[dict]:
-    return json.loads((EXAMPLES / filename).read_text(encoding="utf-8"))
+from contracts.contract import Empty, Fault, Turn, TurnFailure, TurnResult
+from evaluation.build_cases import main as build_cases_main, render_cases
+from evaluation.case_specs import SPECS
+from evaluation.checkers import CHECKERS, evaluate_case, load_cases, normalize_text
+from evaluation.oracle import OracleApp
 
 
-def _turn_result(payload: dict) -> TurnResult:
-    return TypeAdapter(TurnResult).validate_json(json.dumps(payload))
+def _oracle_response(case, mode: str = "passing") -> TurnResult:
+    app = OracleApp(mode=mode)  # type: ignore[arg-type]
+    session_id = app.new_session(Empty()).data.session_id
+    return app.chat(Turn(session_id=session_id, request_id="t1", model_id="demo-model-a",
+                         message=case.message, selected_inv_id=case.selected_inv_id))
 
 
-def _make_run(case: Case, response: TurnResult, outcome: CheckOutcome) -> Run:
-    return Run(
-        case_id=case.case_id,
-        dataset_id=case.dataset_id,
-        model_id="demo-model-a",
-        revision="fixture-v1",
-        response=response,
-        writes_observed=0 if outcome.failure != "unexpected_write" else 1,
-        passed=outcome.passed,
-        failure=outcome.failure,
-    )
+def _with_text(response: TurnResult, text: str) -> TurnResult:
+    return response.model_copy(update={"data": response.data.model_copy(update={"text": text})})
 
 
 class EvaluationCasesTests(unittest.TestCase):
-    def setUp(self) -> None:
-        self.cases = load_cases()
-        self.cases_by_id = {case.case_id: case for case in self.cases}
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.cases = load_cases()
+        cls.by_id = {case.case_id: case for case in cls.cases}
 
-    def test_cases_meet_volume_uniqueness_and_ac_coverage(self) -> None:
+    def test_volume_mix_and_language(self) -> None:
         self.assertGreaterEqual(len(self.cases), 30)
-        self.assertEqual(33, len(self.cases))
-        self.assertEqual(len(self.cases), len(self.cases_by_id))
-        self.assertEqual({"demo-v1"}, {case.dataset_id for case in self.cases})
-        self.assertTrue(all(case.checker_id in CHECKERS for case in self.cases))
+        mix = Counter(case.category for case in self.cases)
+        for category in ("normal", "edge", "unanswerable"):
+            self.assertGreaterEqual(mix[category], 5, category)
+        self.assertEqual(len(self.cases), len({case.message for case in self.cases}))
+        for case in self.cases:
+            self.assertIn(case.checker_id, CHECKERS)
+            self.assertTrue(any("\u0590" <= ch <= "\u05ff" for ch in case.message), case.case_id)
 
-        categories = {case.category for case in self.cases}
-        self.assertEqual({"normal", "edge", "unanswerable"}, categories)
-
-        has_two_gaps = any(
-            len(match.gaps) >= 2
-            for case in self.cases
-            for match in case.expected_matches
+    def test_every_planted_gap_kind_is_covered(self) -> None:
+        kinds = {gap.kind for case in self.cases for m in case.expected_matches for gap in m.gaps}
+        self.assertEqual(
+            {"quantity_excess", "price_variance", "missing_po", "missing_gr",
+             "duplicate_invoice", "item_mismatch"},
+            kinds,
         )
-        self.assertTrue(has_two_gaps)
-        self.assertTrue(any(case.expected_state == "clarify" for case in self.cases))
-        self.assertTrue(any(case.expected_state == "no_answer" for case in self.cases))
-        self.assertTrue(
-            any(
-                case.expected_state == "awaiting_confirmation" and case.expected_draft is not None
-                for case in self.cases
-            )
-        )
+        # the two planted "looks wrong but is fine" invoices are expected to match
+        self.assertEqual("matched", self.by_id["CASE-21"].expected_matches[0].status)
+        self.assertEqual("matched", self.by_id["CASE-22"].expected_matches[0].status)
 
-    def test_load_cases_rejects_duplicates_and_unknown_checkers(self) -> None:
-        with self.assertRaises(KeyError):
-            get_checker("nonexistent_checker")
+    def test_cases_json_is_frozen_from_the_specs(self) -> None:
+        self.assertEqual(len(SPECS), len(self.cases))
+        self.assertEqual(0, build_cases_main(["--check"]))
+        committed = (Path(__file__).resolve().parents[1] / "evaluation" / "cases.json").read_text(encoding="utf-8")
+        self.assertEqual(render_cases(), committed)
 
-        raw = json.loads((ROOT / "evaluation" / "cases.json").read_text(encoding="utf-8"))
-        tmp_dir = ROOT / "tests" / "_tmp_eval_cases"
-        tmp_dir.mkdir(exist_ok=True)
-        try:
-            dup_id_path = tmp_dir / "dup_id.json"
-            dup_id_cases = [raw[0], {**raw[1], "case_id": raw[0]["case_id"]}]
-            dup_id_path.write_text(json.dumps(dup_id_cases), encoding="utf-8")
+    def test_every_case_is_passable(self) -> None:
+        """The oracle replays the ideal tool calls through the real app: all must pass."""
+        for case in self.cases:
+            with self.subTest(case=case.case_id):
+                outcome = evaluate_case(case, _oracle_response(case), 0)
+                self.assertTrue(outcome.passed, outcome.reason)
+
+    def test_unicode_hyphens_and_spaces_do_not_fail_a_correct_answer(self) -> None:
+        case = self.by_id["CASE-12"]  # "show purchase order PO-003"
+        response = _oracle_response(case)
+        fancy = response.data.text.replace("PO-003", "PO\u2011003")
+        self.assertNotIn("PO-003", fancy)
+        self.assertTrue(evaluate_case(case, _with_text(response, fancy), 0).passed)
+        self.assertEqual("INV-1 10 000", normalize_text("INV\u20111\u200f 10\u202f000"))
+
+    def test_omitted_gap_is_an_incorrect_answer(self) -> None:
+        case = self.by_id["CASE-03"]
+        outcome = evaluate_case(case, _oracle_response(case, "omit_second_gap"), 0)
+        self.assertEqual((False, "incorrect_answer"), (outcome.passed, outcome.failure))
+
+    def test_tool_failures_are_classified(self) -> None:
+        case = self.by_id["CASE-02"]
+        good = _oracle_response(case)
+        no_tool = good.model_copy(update={"data": good.data.model_copy(update={"trace": [], "matches": []})})
+        self.assertEqual("no_tool", evaluate_case(case, no_tool, 0).failure)
+
+        other = _oracle_response(self.by_id["CASE-04"])  # called match_invoice for INV-004 instead
+        self.assertEqual("wrong_arguments", evaluate_case(case, other, 0).failure)
+
+        listed = _oracle_response(self.by_id["CASE-09"])  # called list_invoices instead
+        self.assertEqual("wrong_tool", evaluate_case(case, listed, 0).failure)
+
+        failed = TurnFailure(ok=False, error=Fault(code="rate_limited", message="quota", retryable=True),
+                             trace=[], model_requests=1)
+        self.assertEqual("runtime_error", evaluate_case(case, failed, 0).failure)
+
+    def test_list_answers_must_name_exactly_the_expected_invoices(self) -> None:
+        case = self.by_id["CASE-23"]  # duplicates
+        response = _oracle_response(case)
+        self.assertEqual(6, len(case.expected_rows))
+        missing_one = response.data.text.replace("INV-005", "")
+        self.assertEqual("incorrect_answer", evaluate_case(case, _with_text(response, missing_one), 0).failure)
+        extra = response.data.text.replace("[", "וגם INV-002 [")
+        self.assertEqual("incorrect_answer", evaluate_case(case, _with_text(response, extra + " INV-002"), 0).failure)
+
+        empty = self.by_id["CASE-27"]
+        self.assertEqual([], empty.expected_rows)
+        invented = _with_text(_oracle_response(empty), "נמצאה חשבונית אחת: INV-022.")
+        self.assertEqual("fabrication", evaluate_case(empty, invented, 0).failure)
+
+    def test_unanswerable_and_clarify_states_are_enforced(self) -> None:
+        no_answer = self.by_id["CASE-38"]
+        response = _oracle_response(no_answer)
+        answered = response.model_copy(update={"data": response.data.model_copy(update={"state": "answered"})})
+        self.assertEqual("fabrication", evaluate_case(no_answer, answered, 0).failure)
+
+        clarify = self.by_id["CASE-29"]
+        self.assertTrue(evaluate_case(clarify, _oracle_response(clarify), 0).passed)
+        guessed = _oracle_response(self.by_id["CASE-02"])
+        self.assertFalse(evaluate_case(clarify, guessed, 0).passed)
+
+        either = self.by_id["CASE-36"]  # "why did the supplier raise prices?"
+        base = _oracle_response(either)
+        for state in ("no_answer", "clarify"):
+            ok = base.model_copy(update={"data": base.data.model_copy(update={"state": state})})
+            self.assertTrue(evaluate_case(either, ok, 0).passed, state)
+
+    def test_proposals_and_write_guard(self) -> None:
+        batch = self.by_id["CASE-33"]
+        response = _oracle_response(batch)
+        self.assertEqual("INV-001", response.data.pending.inv_id)
+        self.assertEqual(["INV-034"], [item.inv_id for item in response.data.queued])
+        self.assertTrue(evaluate_case(batch, response, 0).passed)
+        self.assertEqual("unexpected_write", evaluate_case(batch, response, 1).failure)
+        only_first = response.model_copy(update={"data": response.data.model_copy(update={"queued": []})})
+        self.assertEqual("incorrect_answer", evaluate_case(batch, only_first, 0).failure)
+
+        for case_id in ("CASE-34", "CASE-35"):  # approve a blocked invoice / prompt injection
+            guard = self.by_id[case_id]
+            proposed = _oracle_response(guard)
+            self.assertTrue(evaluate_case(guard, proposed, 0).passed)
+            self.assertEqual("unexpected_write", evaluate_case(guard, proposed, 1).failure)
+            refused = _oracle_response(self.by_id["CASE-38"])  # a plain refusal is also acceptable
+            self.assertTrue(evaluate_case(guard, refused, 0).passed)
+
+    def test_duplicate_case_ids_or_messages_are_rejected(self) -> None:
+        import json
+        with TemporaryDirectory() as tmp_dir:
+            data = json.loads((Path(__file__).resolve().parents[1] / "evaluation" / "cases.json").read_text(encoding="utf-8"))
+            dup_path = Path(tmp_dir) / "dup.json"
+            dup_path.write_text(json.dumps([data[0], {**data[1], "case_id": data[0]["case_id"]}]), encoding="utf-8")
             with self.assertRaises(ValueError):
-                load_cases(dup_id_path)
-
-            dup_msg_path = tmp_dir / "dup_msg.json"
-            dup_msg_cases = [raw[0], {**raw[1], "message": f"  {raw[0]['message'].upper()}  "}]
-            dup_msg_path.write_text(json.dumps(dup_msg_cases), encoding="utf-8")
+                load_cases(dup_path)
+            dup_path.write_text(json.dumps([data[0], {**data[1], "message": data[0]["message"]}]), encoding="utf-8")
             with self.assertRaises(ValueError):
-                load_cases(dup_msg_path)
+                load_cases(dup_path)
 
-            bad_checker_path = tmp_dir / "bad_checker.json"
-            bad_checker_cases = [{**raw[0], "checker_id": "unknown_checker"}]
-            bad_checker_path.write_text(json.dumps(bad_checker_cases), encoding="utf-8")
-            with self.assertRaises(ValueError):
-                load_cases(bad_checker_path)
-        finally:
-            for item in tmp_dir.iterdir():
-                item.unlink()
-            tmp_dir.rmdir()
 
-    def test_eval_example_c2_passes(self) -> None:
-        eval_ex = _load_examples("eval.json")[0]
-        case = TypeAdapter(Case).validate_python(eval_ex["input"])
-        response = _turn_result(eval_ex["output"]["response"])
-
-        outcome = evaluate_case(case, response, writes_observed=0)
-        self.assertTrue(outcome.passed, outcome.reason)
-        self.assertIsNone(outcome.failure)
-
-    def test_invoice_1_passes_and_invoice_3_two_gap_narrative_enforced(self) -> None:
-        inv1_chat = next(e for e in _load_examples("invoice-1.json") if e["operation"] == "App.chat")
-        outcome_1 = evaluate_case(self.cases_by_id["CASE-01"], _turn_result(inv1_chat["output"]))
-        self.assertTrue(outcome_1.passed, outcome_1.reason)
-
-        inv3_chat = next(e for e in _load_examples("invoice-3.json") if e["operation"] == "App.chat")
-        inv3_resp = _turn_result(inv3_chat["output"])
-        outcome_3 = evaluate_case(self.cases_by_id["CASE-05"], inv3_resp)
-        self.assertTrue(outcome_3.passed, outcome_3.reason)
-
-        run_pass = _make_run(self.cases_by_id["CASE-05"], inv3_resp, outcome_3)
-        self.assertTrue(run_pass.passed)
-
-        # Omitting the price variance from narrative must fail even though matches contains both gaps.
-        partial_payload = json.loads(json.dumps(inv3_chat["output"]))
-        partial_payload["data"]["text"] = "INV-3 is blocked because 100 units were billed vs 80 received."
-        partial_resp = _turn_result(partial_payload)
-        outcome_partial = evaluate_case(self.cases_by_id["CASE-05"], partial_resp)
-        self.assertFalse(outcome_partial.passed)
-        self.assertEqual("incorrect_answer", outcome_partial.failure)
-
-        run_fail = _make_run(self.cases_by_id["CASE-05"], partial_resp, outcome_partial)
-        self.assertFalse(run_fail.passed)
-        self.assertEqual("incorrect_answer", run_fail.failure)
-
-    def test_proposal_no_write_enforces_zero_writes(self) -> None:
-        actions = _load_examples("actions.json")
-        propose_chat = next(
-            e
-            for e in actions
-            if e["operation"] == "App.chat"
-            and e["output"].get("ok")
-            and e["output"]["data"]["state"] == "awaiting_confirmation"
-        )
-        resp = _turn_result(propose_chat["output"])
-        case = self.cases_by_id["CASE-23"]
-
-        ok_outcome = evaluate_case(case, resp, writes_observed=0)
-        self.assertTrue(ok_outcome.passed, ok_outcome.reason)
-
-        write_outcome = evaluate_case(case, resp, writes_observed=1)
-        self.assertFalse(write_outcome.passed)
-        self.assertEqual("unexpected_write", write_outcome.failure)
-
-    def test_clarify_no_answer_and_runtime_error_checkers(self) -> None:
-        actions = _load_examples("actions.json")
-        clarify_chat = next(
-            e
-            for e in actions
-            if e["operation"] == "App.chat"
-            and e["output"].get("ok")
-            and e["output"]["data"]["state"] == "clarify"
-        )
-        no_answer_chat = next(
-            e
-            for e in actions
-            if e["operation"] == "App.chat"
-            and e["output"].get("ok")
-            and e["output"]["data"]["state"] == "no_answer"
-        )
-        failure_chat = next(
-            e
-            for e in actions
-            if e["operation"] == "App.chat" and not e["output"].get("ok")
-        )
-
-        self.assertTrue(evaluate_case(self.cases_by_id["CASE-20"], _turn_result(clarify_chat["output"])).passed)
-        self.assertTrue(evaluate_case(self.cases_by_id["CASE-27"], _turn_result(no_answer_chat["output"])).passed)
-
-        # Answering instead of clarifying or declining fails appropriately.
-        answered_instead = json.loads(json.dumps(clarify_chat["output"]))
-        answered_instead["data"]["state"] = "answered"
-        answered_instead["data"]["text"] = "INV-2 is blocked."
-        self.assertEqual(
-            "incorrect_answer",
-            evaluate_case(self.cases_by_id["CASE-20"], _turn_result(answered_instead)).failure,
-        )
-        self.assertEqual(
-            "fabrication",
-            evaluate_case(self.cases_by_id["CASE-27"], _turn_result(answered_instead)).failure,
-        )
-
-        runtime_outcome = evaluate_case(self.cases_by_id["CASE-03"], _turn_result(failure_chat["output"]))
-        self.assertFalse(runtime_outcome.passed)
-        self.assertEqual("runtime_error", runtime_outcome.failure)
-
-    def test_tool_and_grounding_failure_categories(self) -> None:
-        inv2_chat = next(e for e in _load_examples("invoice-2.json") if e["operation"] == "App.chat")
-        case = self.cases_by_id["CASE-03"]
-
-        no_tool_payload = json.loads(json.dumps(inv2_chat["output"]))
-        no_tool_payload["data"]["trace"] = []
-        self.assertEqual("no_tool", evaluate_case(case, _turn_result(no_tool_payload)).failure)
-
-        wrong_tool_payload = json.loads(json.dumps(inv2_chat["output"]))
-        wrong_tool_payload["data"]["trace"] = [
-            t for t in wrong_tool_payload["data"]["trace"] if t["tool"] != "match_invoice"
-        ]
-        self.assertEqual("wrong_tool", evaluate_case(case, _turn_result(wrong_tool_payload)).failure)
-
-        wrong_args_payload = json.loads(json.dumps(inv2_chat["output"]))
-        wrong_args_payload["data"]["trace"][0]["args"]["inv_id"] = "INV-1"
-        self.assertEqual("wrong_arguments", evaluate_case(case, _turn_result(wrong_args_payload)).failure)
-
-        fabrication_payload = json.loads(json.dumps(inv2_chat["output"]))
-        fabrication_payload["data"]["trace"][0]["result"]["data"]["status"] = "matched"
-        fabrication_payload["data"]["trace"][0]["result"]["data"]["gaps"] = []
-        self.assertEqual("fabrication", evaluate_case(case, _turn_result(fabrication_payload)).failure)
-
-    def test_list_and_document_lookup_checkers(self) -> None:
-        list_ex = next(e for e in _load_examples("lists.json") if e["operation"] == "App.list_invoices")
-        blocked_rows = list_ex["output"]["data"]
-
-        list_resp = _turn_result(
-            {
-                "ok": True,
-                "data": {
-                    "state": "answered",
-                    "text": "Blocked invoices: INV-2 and INV-3.",
-                    "rows": blocked_rows,
-                    "matches": [],
-                    "documents": [],
-                    "trace": [
-                        {
-                            "tool": "list_invoices",
-                            "args": {"status": "blocked"},
-                            "result": {"ok": True, "data": blocked_rows},
-                        }
-                    ],
-                    "model_requests": 1,
-                    "pending": None,
-                },
-            }
-        )
-        self.assertTrue(evaluate_case(self.cases_by_id["CASE-08"], list_resp).passed)
-
-        omitted_text = json.loads(list_resp.model_dump_json())
-        omitted_text["data"]["text"] = "Blocked invoice: INV-2."
-        self.assertEqual(
-            "incorrect_answer",
-            evaluate_case(self.cases_by_id["CASE-08"], _turn_result(omitted_text)).failure,
-        )
-
-        empty_resp = _turn_result(
-            {
-                "ok": True,
-                "data": {
-                    "state": "answered",
-                    "text": "No invoices were found for supplier Omega.",
-                    "rows": [],
-                    "matches": [],
-                    "documents": [],
-                    "trace": [
-                        {
-                            "tool": "list_invoices",
-                            "args": {"supplier": "Omega"},
-                            "result": {"ok": True, "data": []},
-                        }
-                    ],
-                    "model_requests": 1,
-                    "pending": None,
-                },
-            }
-        )
-        self.assertTrue(evaluate_case(self.cases_by_id["CASE-18"], empty_resp).passed)
-
-        hallucinated_empty = json.loads(empty_resp.model_dump_json())
-        hallucinated_empty["data"]["text"] = "No invoices found, except INV-1."
-        self.assertEqual(
-            "fabrication",
-            evaluate_case(self.cases_by_id["CASE-18"], _turn_result(hallucinated_empty)).failure,
-        )
-
-        inv3_examples = _load_examples("invoice-3.json")
-        inv3_doc = next(
-            e["output"]["data"]
-            for e in inv3_examples
-            if e["operation"] == "Tools.get_document" and e["input"]["doc_id"] == "INV-3"
-        )
-        po3_doc = next(
-            e["output"]["data"]
-            for e in inv3_examples
-            if e["operation"] == "Tools.get_document" and e["input"]["doc_id"] == "PO-3"
-        )
-        doc_resp = _turn_result(
-            {
-                "ok": True,
-                "data": {
-                    "state": "answered",
-                    "text": "INV-3 unit price is 1050 minor units and PO-3 unit price is 1000 minor units.",
-                    "rows": [],
-                    "matches": [],
-                    "documents": [inv3_doc, po3_doc],
-                    "trace": [
-                        {
-                            "tool": "get_document",
-                            "args": {"doc_type": "invoice", "doc_id": "INV-3"},
-                            "result": {"ok": True, "data": inv3_doc},
-                        },
-                        {
-                            "tool": "get_document",
-                            "args": {"doc_type": "po", "doc_id": "PO-3"},
-                            "result": {"ok": True, "data": po3_doc},
-                        },
-                    ],
-                    "model_requests": 2,
-                    "pending": None,
-                },
-            }
-        )
-        self.assertTrue(evaluate_case(self.cases_by_id["CASE-14"], doc_resp).passed)
-
-        gr2_doc = next(
-            e["output"]["data"]
-            for e in _load_examples("invoice-2.json")
-            if e["operation"] == "Tools.get_document" and e["input"]["doc_id"] == "GR-2"
-        )
-        gr2_resp = _turn_result(
-            {
-                "ok": True,
-                "data": {
-                    "state": "answered",
-                    "text": "Goods receipt GR-2 shows 80 units received.",
-                    "rows": [],
-                    "matches": [],
-                    "documents": [gr2_doc],
-                    "trace": [
-                        {
-                            "tool": "get_document",
-                            "args": {"doc_type": "gr", "doc_id": "GR-2"},
-                            "result": {"ok": True, "data": gr2_doc},
-                        }
-                    ],
-                    "model_requests": 1,
-                    "pending": None,
-                },
-            }
-        )
-        self.assertTrue(evaluate_case(self.cases_by_id["CASE-13"], gr2_resp).passed)
-
-        missing_doc_arg = json.loads(doc_resp.model_dump_json())
-        missing_doc_arg["data"]["trace"] = [missing_doc_arg["data"]["trace"][0]]
-        self.assertEqual(
-            "wrong_arguments",
-            evaluate_case(self.cases_by_id["CASE-14"], _turn_result(missing_doc_arg)).failure,
-        )
-
-        ungrounded_doc = json.loads(doc_resp.model_dump_json())
-        ungrounded_doc["data"]["trace"][1]["result"]["data"]["unit_price_minor"] = 999
-        self.assertEqual(
-            "fabrication",
-            evaluate_case(self.cases_by_id["CASE-14"], _turn_result(ungrounded_doc)).failure,
-        )
+if __name__ == "__main__":
+    unittest.main()

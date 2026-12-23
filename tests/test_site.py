@@ -106,8 +106,8 @@ class ProjectSiteTests(unittest.TestCase):
             )
             self.assertEqual(pdf_src.read_bytes(), written["report_pdf"].read_bytes())
             offline_svg = written["comparison_offline_svg"].read_text(encoding="utf-8")
-            self.assertIn("33/33", offline_svg)
-            self.assertIn("29/33", offline_svg)
+            self.assertIn("42/42", offline_svg)
+            self.assertIn("40/42", offline_svg)
             self.assertEqual([], validate_site_links(site_dir))
 
             (site_dir / "index.html").write_text(

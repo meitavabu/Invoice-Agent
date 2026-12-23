@@ -686,19 +686,19 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--quota-daily",
         type=int,
-        default=1000,
-        help="Daily request quota per model.",
+        required=True,
+        help="Daily request quota per model, as checked on the provider's page (no default on purpose).",
     )
     parser.add_argument(
         "--quota-rpm",
         type=int,
-        default=30,
-        help="Requests-per-minute quota per model.",
+        required=True,
+        help="Requests-per-minute quota per model, as checked on the provider's page.",
     )
     parser.add_argument(
         "--quota-date",
-        default="2026-12-06",
-        help="Date the provider quota limits were verified.",
+        required=True,
+        help="Date (YYYY-MM-DD) the provider quota limits were verified.",
     )
     parser.add_argument(
         "--label",

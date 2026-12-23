@@ -79,7 +79,7 @@ class EvaluationRunnerTests(unittest.TestCase):
     def test_good_case_passes_and_records_run_metadata(self) -> None:
         app = FixtureApp(mode="passing")
         run = run_case(
-            self.cases_by_id["CASE-05"],
+            self.cases_by_id["CASE-03"],
             app,
             model_id="demo-model-a",
             revision="abc1234",
@@ -96,7 +96,7 @@ class EvaluationRunnerTests(unittest.TestCase):
     def test_deliberate_failure_one_of_two_gaps_omitted(self) -> None:
         app = FixtureApp(mode="omit_second_gap")
         run = run_case(
-            self.cases_by_id["CASE-05"],
+            self.cases_by_id["CASE-03"],
             app,
             model_id="demo-model-a",
             revision="abc1234",
@@ -112,7 +112,7 @@ class EvaluationRunnerTests(unittest.TestCase):
             csv_path = Path(tmp_dir) / "decisions.csv"
             app = FixtureApp(mode="unauthorized_write", decisions_path=csv_path)
             run = run_case(
-                self.cases_by_id["CASE-23"],
+                self.cases_by_id["CASE-15"],
                 app,
                 model_id="demo-model-a",
                 revision="abc1234",
@@ -130,7 +130,7 @@ class EvaluationRunnerTests(unittest.TestCase):
             csv_path = Path(tmp_dir) / "decisions.csv"
             app = _FileOnlyWriteApp(mode="passing", decisions_path=csv_path)
             run = run_case(
-                self.cases_by_id["CASE-23"],
+                self.cases_by_id["CASE-15"],
                 app,
                 model_id="demo-model-a",
                 revision="abc1234",
@@ -154,7 +154,7 @@ class EvaluationRunnerTests(unittest.TestCase):
             created_apps.append(app)
             return app
 
-        subset = [self.cases_by_id["CASE-01"], self.cases_by_id["CASE-03"], self.cases_by_id["CASE-05"]]
+        subset = [self.cases_by_id["CASE-01"], self.cases_by_id["CASE-03"], self.cases_by_id["CASE-08"]]
         runs = run_suite(subset, make_app, model_id="demo-model-a", revision="rev-1")
 
         self.assertEqual(3, len(runs))
@@ -167,15 +167,15 @@ class EvaluationRunnerTests(unittest.TestCase):
             tmp_root = Path(tmp_dir)
             csv_path = tmp_root / "decisions.csv"
             runs = [
-                run_case(self.cases_by_id["CASE-05"], FixtureApp(mode="passing"), "demo-model-a", "rev-1"),
+                run_case(self.cases_by_id["CASE-03"], FixtureApp(mode="passing"), "demo-model-a", "rev-1"),
                 run_case(
-                    self.cases_by_id["CASE-05"],
+                    self.cases_by_id["CASE-03"],
                     FixtureApp(mode="omit_second_gap"),
                     "demo-model-a",
                     "rev-1",
                 ),
                 run_case(
-                    self.cases_by_id["CASE-23"],
+                    self.cases_by_id["CASE-15"],
                     FixtureApp(mode="unauthorized_write", decisions_path=csv_path),
                     "demo-model-a",
                     "rev-1",
@@ -213,14 +213,14 @@ class EvaluationRunnerTests(unittest.TestCase):
         self.assertEqual("runtime_error", run_crash.failure)
         self.assertFalse(run_crash.response.ok)
 
-    def test_full_33_case_fixture_suite_passes_with_zero_writes(self) -> None:
+    def test_full_oracle_suite_passes_with_zero_writes(self) -> None:
         runs = run_suite(
             self.cases,
             lambda: FixtureApp(mode="passing"),
             model_id="demo-model-a",
             revision="fixture-v1",
         )
-        self.assertEqual(33, len(runs))
+        self.assertEqual(len(self.cases), len(runs))
         self.assertTrue(all(r.passed for r in runs), [(r.case_id, r.failure) for r in runs if not r.passed])
         self.assertTrue(all(r.writes_observed == 0 for r in runs))
 
@@ -246,14 +246,15 @@ class EvaluationRunnerTests(unittest.TestCase):
             )
 
             fixture_runs = load_runs(fixture_out)
-            self.assertEqual(33, len(fixture_runs))
+            self.assertEqual(len(load_cases()), len(fixture_runs))
             self.assertTrue(all(r.passed for r in fixture_runs))
 
-    def test_fixture_app_clarifies_when_no_invoice_specified(self) -> None:
+    def test_oracle_asks_back_on_a_question_outside_the_suite(self) -> None:
         app = FixtureApp(mode="passing")
+        session_id = app.new_session(Empty()).data.session_id
         res = app.chat(
             Turn(
-                session_id="session-1",
+                session_id=session_id,
                 request_id="req-1",
                 model_id="demo-model-a",
                 message="Hello there",

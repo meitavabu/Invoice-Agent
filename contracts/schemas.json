@@ -4129,6 +4129,15 @@
           "pattern": "^[A-Za-z0-9_.:/-]+$",
           "title": "Checker Id",
           "type": "string"
+        },
+        "expected_queue": {
+          "items": {
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_.:/-]+$",
+            "type": "string"
+          },
+          "title": "Expected Queue",
+          "type": "array"
         }
       },
       "required": [

@@ -441,6 +441,34 @@
               ],
               "title": "Status",
               "type": "string"
+            },
+            "issues": {
+              "items": {
+                "enum": [
+                  "quantity_excess",
+                  "price_variance",
+                  "missing_po",
+                  "missing_gr",
+                  "duplicate_invoice",
+                  "item_mismatch"
+                ],
+                "type": "string"
+              },
+              "title": "Issues",
+              "type": "array"
+            },
+            "total_minor": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Total Minor"
             }
           },
           "required": [
@@ -657,6 +685,42 @@
               "minItems": 1,
               "title": "Sources",
               "type": "array"
+            },
+            "delta": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Delta"
+            },
+            "delta_pct": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Delta Pct"
+            },
+            "tolerance_pct": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Tolerance Pct"
             }
           },
           "required": [
@@ -1087,6 +1151,30 @@
                   "type": "null"
                 }
               ]
+            },
+            "recommended": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "approve",
+                    "hold",
+                    "reject"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Recommended"
+            },
+            "queued": {
+              "items": {
+                "$ref": "#/$defs/Draft"
+              },
+              "title": "Queued",
+              "type": "array"
             }
           },
           "required": [
@@ -1149,6 +1237,38 @@
             "doc_id"
           ],
           "title": "DocKey",
+          "type": "object"
+        },
+        "Draft": {
+          "additionalProperties": false,
+          "properties": {
+            "inv_id": {
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_.:/-]+$",
+              "title": "Inv Id",
+              "type": "string"
+            },
+            "decision": {
+              "enum": [
+                "approve",
+                "hold",
+                "reject"
+              ],
+              "title": "Decision",
+              "type": "string"
+            },
+            "reason": {
+              "minLength": 1,
+              "title": "Reason",
+              "type": "string"
+            }
+          },
+          "required": [
+            "inv_id",
+            "decision",
+            "reason"
+          ],
+          "title": "Draft",
           "type": "object"
         },
         "Failed": {
@@ -1332,6 +1452,42 @@
               "minItems": 1,
               "title": "Sources",
               "type": "array"
+            },
+            "delta": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Delta"
+            },
+            "delta_pct": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Delta Pct"
+            },
+            "tolerance_pct": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Tolerance Pct"
             }
           },
           "required": [
@@ -1854,6 +2010,34 @@
               ],
               "title": "Status",
               "type": "string"
+            },
+            "issues": {
+              "items": {
+                "enum": [
+                  "quantity_excess",
+                  "price_variance",
+                  "missing_po",
+                  "missing_gr",
+                  "duplicate_invoice",
+                  "item_mismatch"
+                ],
+                "type": "string"
+              },
+              "title": "Issues",
+              "type": "array"
+            },
+            "total_minor": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Total Minor"
             }
           },
           "required": [
@@ -2664,6 +2848,34 @@
               ],
               "title": "Status",
               "type": "string"
+            },
+            "issues": {
+              "items": {
+                "enum": [
+                  "quantity_excess",
+                  "price_variance",
+                  "missing_po",
+                  "missing_gr",
+                  "duplicate_invoice",
+                  "item_mismatch"
+                ],
+                "type": "string"
+              },
+              "title": "Issues",
+              "type": "array"
+            },
+            "total_minor": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Total Minor"
             }
           },
           "required": [
@@ -3723,6 +3935,42 @@
               "minItems": 1,
               "title": "Sources",
               "type": "array"
+            },
+            "delta": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Delta"
+            },
+            "delta_pct": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Delta Pct"
+            },
+            "tolerance_pct": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Tolerance Pct"
             }
           },
           "required": [
@@ -4000,6 +4248,30 @@
                   "type": "null"
                 }
               ]
+            },
+            "recommended": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "approve",
+                    "hold",
+                    "reject"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Recommended"
+            },
+            "queued": {
+              "items": {
+                "$ref": "#/$defs/Draft"
+              },
+              "title": "Queued",
+              "type": "array"
             }
           },
           "required": [
@@ -4062,6 +4334,38 @@
             "doc_id"
           ],
           "title": "DocKey",
+          "type": "object"
+        },
+        "Draft": {
+          "additionalProperties": false,
+          "properties": {
+            "inv_id": {
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_.:/-]+$",
+              "title": "Inv Id",
+              "type": "string"
+            },
+            "decision": {
+              "enum": [
+                "approve",
+                "hold",
+                "reject"
+              ],
+              "title": "Decision",
+              "type": "string"
+            },
+            "reason": {
+              "minLength": 1,
+              "title": "Reason",
+              "type": "string"
+            }
+          },
+          "required": [
+            "inv_id",
+            "decision",
+            "reason"
+          ],
+          "title": "Draft",
           "type": "object"
         },
         "Failed": {
@@ -4245,6 +4549,42 @@
               "minItems": 1,
               "title": "Sources",
               "type": "array"
+            },
+            "delta": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Delta"
+            },
+            "delta_pct": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Delta Pct"
+            },
+            "tolerance_pct": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Tolerance Pct"
             }
           },
           "required": [
@@ -4767,6 +5107,34 @@
               ],
               "title": "Status",
               "type": "string"
+            },
+            "issues": {
+              "items": {
+                "enum": [
+                  "quantity_excess",
+                  "price_variance",
+                  "missing_po",
+                  "missing_gr",
+                  "duplicate_invoice",
+                  "item_mismatch"
+                ],
+                "type": "string"
+              },
+              "title": "Issues",
+              "type": "array"
+            },
+            "total_minor": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Total Minor"
             }
           },
           "required": [

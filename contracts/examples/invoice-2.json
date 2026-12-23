@@ -25,7 +25,10 @@
                 "doc_type": "gr",
                 "doc_id": "GR-2"
               }
-            ]
+            ],
+            "delta": 20,
+            "delta_pct": 25.0,
+            "tolerance_pct": null
           }
         ],
         "documents": [
@@ -80,7 +83,10 @@
                     "doc_type": "gr",
                     "doc_id": "GR-2"
                   }
-                ]
+                ],
+                "delta": 20,
+                "delta_pct": 25.0,
+                "tolerance_pct": null
               }
             ],
             "documents": [
@@ -155,7 +161,10 @@
                         "doc_type": "gr",
                         "doc_id": "GR-2"
                       }
-                    ]
+                    ],
+                    "delta": 20,
+                    "delta_pct": 25.0,
+                    "tolerance_pct": null
                   }
                 ],
                 "documents": [

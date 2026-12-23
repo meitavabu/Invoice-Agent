@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
+from difflib import SequenceMatcher
+import re
 
 from contracts.contract import (
     DocKey,
@@ -21,6 +23,41 @@ from contracts.contract import (
 from tools.matching import InvoiceMatcher
 
 MatchFn = Callable[[InvoiceKey], Result[Match]]
+
+_LEGAL_SUFFIXES = frozenset({"ltd", "inc", "llc", "co", "corp", "company", "בעמ", "בע״מ", 'בע"מ'})
+_PUNCT_RE = re.compile(r"[.,'’`\-_/()]+")
+_TYPO_RATIO = 0.82
+
+
+def _supplier_tokens(name: str) -> tuple[str, ...]:
+    """Normalize a supplier name: casefold, drop punctuation and legal suffixes."""
+    cleaned = _PUNCT_RE.sub(" ", name.casefold())
+    return tuple(tok for tok in cleaned.split() if tok not in _LEGAL_SUFFIXES)
+
+
+def resolve_supplier(query: str, known: Iterable[str]) -> list[str]:
+    """Return the known supplier names that `query` refers to.
+
+    An exact match (ignoring case, punctuation and suffixes such as "Ltd") wins.
+    Otherwise a name matches when one side's words are contained in the other's
+    ("Alpha" -> "Alpha Logistics") or when it is a near-miss spelling ("Dellta").
+    The caller decides what to do with zero or several candidates.
+    """
+    wanted = _supplier_tokens(query)
+    if not wanted:
+        return []
+    names = sorted(set(known))
+    exact = [name for name in names if _supplier_tokens(name) == wanted]
+    if exact:
+        return exact
+    candidates: list[str] = []
+    for name in names:
+        tokens = _supplier_tokens(name)
+        contained = set(wanted) <= set(tokens) or set(tokens) <= set(wanted)
+        ratio = SequenceMatcher(None, " ".join(wanted), " ".join(tokens)).ratio()
+        if contained or ratio >= _TYPO_RATIO:
+            candidates.append(name)
+    return candidates
 
 
 class DocumentQueries:
@@ -53,12 +90,45 @@ class DocumentQueries:
             self._match_fn = match_fn
 
     def list_invoices(self, args: Filters) -> Result[list[Row]]:
-        """Filter invoices and return sorted Rows whose status comes from match_invoice."""
-        target_supplier = args.supplier.strip().casefold() if args.supplier is not None else None
-        rows: list[Row] = []
+        """Filter invoices and return sorted Rows whose status comes from match_invoice.
 
+        The supplier filter tolerates small differences in how the name is written.
+        An unknown or ambiguous supplier is reported as an error that lists the
+        candidates, so the agent can ask the user instead of answering "none found".
+        """
+        supplier_names: set[str] | None = None
+        if args.supplier is not None:
+            known = {inv.supplier for inv in self._invoices}
+            resolved = resolve_supplier(args.supplier, known)
+            if not resolved:
+                return Failed(
+                    ok=False,
+                    error=Fault(
+                        code="not_found",
+                        message=(
+                            f"No supplier matches '{args.supplier}'. "
+                            f"Known suppliers: {', '.join(sorted(known)) or 'none'}."
+                        ),
+                        retryable=False,
+                    ),
+                )
+            if len(resolved) > 1:
+                return Failed(
+                    ok=False,
+                    error=Fault(
+                        code="invalid_input",
+                        message=(
+                            f"Supplier '{args.supplier}' is ambiguous. "
+                            f"Candidates: {', '.join(resolved)}. Ask the user which one."
+                        ),
+                        retryable=False,
+                    ),
+                )
+            supplier_names = set(resolved)
+
+        rows: list[Row] = []
         for inv in self._invoices:
-            if target_supplier is not None and inv.supplier.strip().casefold() != target_supplier:
+            if supplier_names is not None and inv.supplier not in supplier_names:
                 continue
             if args.from_date is not None and inv.inv_date < args.from_date:
                 continue
@@ -79,6 +149,8 @@ class DocumentQueries:
                     supplier=inv.supplier,
                     inv_date=inv.inv_date,
                     status=status,
+                    issues=list(dict.fromkeys(gap.kind for gap in match_result.data.gaps)),
+                    total_minor=inv.qty_billed * inv.unit_price_minor,
                 )
             )
 

@@ -60,6 +60,20 @@ class ModelTests(unittest.TestCase):
                 self.assertEqual(raised.exception.fault.code, code)
                 self.assertNotIn("private response body", str(raised.exception))
 
+    def test_structured_provider_error_message_is_kept(self):
+        """A JSON error body's message survives, so a 400 in a run file can be diagnosed."""
+        settings = Settings(_env_file=None, gemini_api_key="fixture-key")
+        body = [{"error": {"code": 400, "status": "INVALID_ARGUMENT",
+                           "message": "Function call is missing a thought_signature."}}]
+        with httpx.Client(transport=httpx.MockTransport(
+                lambda req: httpx.Response(400, json=body))) as client:
+            with self.assertRaises(ProviderError) as raised:
+                complete(settings, [], [], client=client)
+        self.assertEqual("model_unavailable", raised.exception.fault.code)
+        self.assertIn("HTTP 400", raised.exception.fault.message)
+        self.assertIn("thought_signature", raised.exception.fault.message)
+        self.assertNotIn("fixture-key", raised.exception.fault.message)
+
     def test_list_models_matches_contract_and_env_overrides(self):
         with patch.dict(os.environ, {
             "PRIMARY_MODEL": "vendor/primary-1",

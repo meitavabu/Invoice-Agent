@@ -12,6 +12,7 @@ from uuid import uuid4
 from pydantic import TypeAdapter, ValidationError
 
 from agent.models import AssistantMessage, ProviderError, ToolCall, complete
+from agent.prompts import confirmation_text, parse_final_text
 from agent.settings import Settings
 from contracts.contract import (
     Answer,
@@ -161,25 +162,6 @@ def _tool_error_message(call_id: str, name: str, fault: Fault) -> dict[str, Any]
     }
 
 
-def _confirmation_prompt(
-    pending: Pending,
-    deferred: list[Draft] | None = None,
-) -> str:
-    base = (
-        f"Confirm {pending.decision} decision for invoice {pending.inv_id}? "
-        f"Reason: {pending.reason} (action {pending.action_id})."
-    )
-    if not deferred:
-        return base
-    deferred_summary = ", ".join(
-        f"{item.decision} for {item.inv_id}" for item in deferred
-    )
-    return (
-        f"{base} Only one decision can be confirmed at a time; "
-        f"deferred proposal(s) requiring separate confirmation: {deferred_summary}."
-    )
-
-
 class DecisionRepository(Protocol):
     """Persistence port compatible with DecisionStore, Tools, and test doubles."""
 
@@ -304,6 +286,7 @@ class ApprovalCoordinator:
         client: Any | None = None,
         max_steps: int = DEFAULT_MAX_STEPS,
         allow_demo_models: bool = False,
+        system_prompt: Callable[[], str] | None = None,
     ) -> None:
         if max_steps < 1:
             raise ValueError("max_steps must be at least 1")
@@ -319,6 +302,7 @@ class ApprovalCoordinator:
         self._client = client
         self._max_steps = max_steps
         self._allow_demo_models = allow_demo_models
+        self._system_prompt = system_prompt or (lambda: APPROVAL_SYSTEM_PROMPT)
         self._sessions: dict[str, _SessionState] = {}
         self._actions: dict[str, _ActionRecord] = {}
         self._next_session = 1
@@ -738,7 +722,7 @@ class ApprovalCoordinator:
             user_content = f"Selected invoice: {turn.selected_inv_id}\n\n{turn.message}"
 
         messages: list[dict[str, Any]] = [
-            {"role": "system", "content": APPROVAL_SYSTEM_PROMPT},
+            {"role": "system", "content": self._system_prompt()},
             *(dict(entry) for entry in session.history),
             {"role": "user", "content": user_content},
         ]
@@ -786,8 +770,9 @@ class ApprovalCoordinator:
                         trace=trace,
                         model_requests=model_requests,
                     )
+                final = parse_final_text(text)
                 session.history.append({"role": "user", "content": user_content})
-                session.history.append({"role": "assistant", "content": text})
+                session.history.append({"role": "assistant", "content": final.text})
                 return self._cache(
                     session,
                     turn.request_id,
@@ -795,14 +780,15 @@ class ApprovalCoordinator:
                     Success[Answer](
                         ok=True,
                         data=Answer(
-                            state="answered",
-                            text=text,
+                            state=final.state,
+                            text=final.text,
                             rows=list(rows_by_id.values()),
                             matches=list(matches_by_id.values()),
                             documents=list(docs_by_key.values()),
                             trace=trace,
                             model_requests=model_requests,
                             pending=None,
+                            recommended=final.recommended,
                         ),
                     ),
                 )
@@ -823,8 +809,7 @@ class ApprovalCoordinator:
                 )
 
             if write_calls:
-                selected_draft: Draft | None = None
-                deferred_drafts: list[Draft] = []
+                drafts: list[Draft] = []
                 tool_errors: list[dict[str, Any]] = []
                 for write_call in write_calls:
                     draft, draft_fault = _parse_draft(
@@ -832,21 +817,39 @@ class ApprovalCoordinator:
                         default_inv_id=turn.selected_inv_id,
                     )
                     if draft is not None:
-                        if selected_draft is None:
-                            selected_draft = draft
-                        else:
-                            deferred_drafts.append(draft)
+                        draft_fault = self._unknown_invoice_fault(draft.inv_id)
+                    if draft is not None and draft_fault is None:
+                        if all(item.inv_id != draft.inv_id for item in drafts):
+                            drafts.append(draft)
                     else:
                         assert draft_fault is not None
                         tool_errors.append(
                             _tool_error_message(write_call.id, write_call.function.name, draft_fault)
                         )
-                if selected_draft is None:
+                if tool_errors:
+                    # Let the model see what was wrong (bad arguments or an invoice that
+                    # does not exist) and answer the user, instead of proposing part of a batch.
+                    for write_call in write_calls:
+                        if all(err["tool_call_id"] != write_call.id for err in tool_errors):
+                            tool_errors.append(
+                                _tool_error_message(
+                                    write_call.id,
+                                    write_call.function.name,
+                                    Fault(
+                                        code="conflict",
+                                        message="Not proposed because another proposal in this step was invalid.",
+                                        retryable=False,
+                                    ),
+                                )
+                            )
                     messages.extend(tool_errors)
                     continue
 
-                pending = self._register_pending(session, selected_draft)
-                prompt = _confirmation_prompt(pending, deferred_drafts)
+                # One proposal is active at a time; the rest wait in `queued` and each
+                # needs its own confirmation.
+                pending = self._register_pending(session, drafts[0])
+                queued = drafts[1:]
+                prompt = confirmation_text(pending, queued)
                 session.history.append({"role": "user", "content": user_content})
                 session.history.append({"role": "assistant", "content": prompt})
                 return self._cache(
@@ -864,6 +867,7 @@ class ApprovalCoordinator:
                             trace=trace,
                             model_requests=model_requests,
                             pending=pending.model_copy(deep=True),
+                            queued=queued,
                         ),
                     ),
                 )
@@ -876,6 +880,22 @@ class ApprovalCoordinator:
             ),
             trace=trace,
             model_requests=model_requests,
+        )
+
+    def _unknown_invoice_fault(self, inv_id: str) -> Fault | None:
+        """Return a not_found fault when a proposal names an invoice that does not exist."""
+        if self._tools is None:
+            return None
+        try:
+            found = self._tools.get_document(DocKey(doc_type="invoice", doc_id=inv_id))
+        except Exception:
+            return None
+        if found.ok or found.error.code != "not_found":
+            return None
+        return Fault(
+            code="not_found",
+            message=f"Invoice {inv_id} was not found, so no decision can be proposed for it.",
+            retryable=False,
         )
 
     def _execute_read_tool(

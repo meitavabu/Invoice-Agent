@@ -57,6 +57,36 @@ class ProviderError(Exception):
         super().__init__(fault.message)
 
 
+def _provider_detail(response: httpx.Response, limit: int = 240) -> str:
+    """Return the provider's structured error message, shortened, or "" if there is none.
+
+    Without this a failed request is only "HTTP 400", which hides whether the cause
+    was a malformed tool call, a bad model name or a quota. Only the `message` field
+    of a JSON error body is used; a raw response body is never passed on.
+    """
+    def find_message(node: Any) -> str | None:
+        if isinstance(node, dict):
+            message = node.get("message")
+            if isinstance(message, str) and message.strip():
+                return message
+            children = list(node.values())
+        elif isinstance(node, list):
+            children = node
+        else:
+            return None
+        for child in children:
+            found = find_message(child)
+            if found:
+                return found
+        return None
+
+    try:
+        detail = find_message(response.json())
+    except Exception:
+        return ""
+    return " ".join((detail or "").split())[:limit]
+
+
 def list_models(settings: Settings) -> Success[list[ModelOption]]:
     return Success[list[ModelOption]](ok=True, data=settings.model_options())
 
@@ -134,10 +164,14 @@ def complete(settings: Settings, messages: list[dict], tools: list[dict], *,
     except httpx.RequestError:
         raise ProviderError(Fault(code="model_unavailable", message=f"החיבור ל־{provider} נכשל.", retryable=True)) from None
     if response.status_code == 429:
-        raise ProviderError(Fault(code="rate_limited", message=f"מכסת {provider} הושגה. נסו שוב מאוחר יותר.", retryable=True))
+        detail = _provider_detail(response)
+        suffix = f" ({detail})" if detail else ""
+        raise ProviderError(Fault(code="rate_limited", message=f"מכסת {provider} הושגה. נסו שוב מאוחר יותר.{suffix}", retryable=True))
     if not response.is_success:
         status = response.status_code
-        raise ProviderError(Fault(code="model_unavailable", message=f"בקשת {provider} נכשלה (HTTP {status}).", retryable=status >= 500))
+        detail = _provider_detail(response)
+        suffix = f" {detail}" if detail else ""
+        raise ProviderError(Fault(code="model_unavailable", message=f"בקשת {provider} נכשלה (HTTP {status}).{suffix}", retryable=status >= 500))
     try:
         return Completion.model_validate_json(response.content).choices[0].message
     except ValidationError:

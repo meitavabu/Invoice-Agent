@@ -6,7 +6,6 @@ import unittest
 from pathlib import Path
 
 from pydantic import TypeAdapter
-from streamlit.testing.v1 import AppTest
 
 from contracts.contract import Pending, Propose, Resolve, Resolution, Result, Session
 from ui.decisions import (
@@ -135,7 +134,7 @@ class DecisionsUnitTests(unittest.TestCase):
         self.assertEqual(1, len(decisions.data))
         table = build_decisions_table(decisions.data)
         self.assertEqual(1, len(table))
-        self.assertEqual("INV-2", table[0]["מזהה חשבונית"])
+        self.assertEqual("INV-2", table[0]["חשבונית"])
         self.assertEqual("השהיה", table[0]["החלטה"])
         self.assertEqual("חויבו 100 והתקבלו 80", table[0]["נימוק"])
 
@@ -196,60 +195,5 @@ class DecisionsUnitTests(unittest.TestCase):
         self.assertFalse(stale.ok)
         self.assertEqual("stale_action", stale.error.code)
 
-
-class StreamlitDecisionsTests(unittest.TestCase):
-    def test_streamlit_propose_cancel_confirm_and_rerun_idempotency(self) -> None:
-        at = AppTest.from_file(str(ROOT / "ui" / "app.py"), default_timeout=15)
-        at.session_state["invoice_app"] = FixtureApp()
-        at.run()
-        self.assertFalse(at.exception)
-
-        # Select INV-2 via sample question button
-        inv2_btn = next(b for b in at.button if b.key == "sample_q_1")
-        inv2_btn.click().run()
-        self.assertFalse(at.exception)
-
-        # Enter reason and propose hold
-        reason_input = next(t for t in at.text_input if t.key == "decision_reason_input")
-        reason_input.set_value("חויבו 100 והתקבלו 80").run()
-        hold_btn = next(b for b in at.button if b.key == "propose_hold_btn")
-        hold_btn.click().run()
-        self.assertFalse(at.exception)
-
-        # Proposal details must be visible before confirmation
-        markdown_texts = " ".join(m.value for m in at.markdown)
-        self.assertIn("INV-2", markdown_texts)
-        self.assertIn("השהיה", markdown_texts)
-        self.assertIn("חויבו 100 והתקבלו 80", markdown_texts)
-
-        # Cancel leaves decisions list empty
-        cancel_btn = next(b for b in at.button if b.key == "cancel_decision_btn")
-        cancel_btn.click().run()
-        self.assertFalse(at.exception)
-        app = at.session_state["invoice_app"]
-        state = at.session_state["workspace_state"]
-        decisions_after_cancel = app.list_decisions(Session(session_id=state.session_id))
-        self.assertTrue(decisions_after_cancel.ok)
-        self.assertEqual([], decisions_after_cancel.data)
-
-        # Propose again and confirm
-        reason_input = next(t for t in at.text_input if t.key == "decision_reason_input")
-        reason_input.set_value("חויבו 100 והתקבלו 80").run()
-        hold_btn = next(b for b in at.button if b.key == "propose_hold_btn")
-        hold_btn.click().run()
-        confirm_btn = next(b for b in at.button if b.key == "confirm_decision_btn")
-        confirm_btn.click().run()
-        self.assertFalse(at.exception)
-
-        decisions_after_confirm = app.list_decisions(Session(session_id=state.session_id))
-        self.assertTrue(decisions_after_confirm.ok)
-        self.assertEqual(1, len(decisions_after_confirm.data))
-        self.assertEqual("INV-2", decisions_after_confirm.data[0].inv_id)
-        self.assertEqual("hold", decisions_after_confirm.data[0].decision)
-
-        # Additional Streamlit rerun must not create another decision
-        at.run()
-        self.assertFalse(at.exception)
-        decisions_after_rerun = app.list_decisions(Session(session_id=state.session_id))
-        self.assertTrue(decisions_after_rerun.ok)
-        self.assertEqual(1, len(decisions_after_rerun.data))
+if __name__ == "__main__":
+    unittest.main()

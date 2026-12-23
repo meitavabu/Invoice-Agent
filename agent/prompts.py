@@ -51,8 +51,10 @@ it matches, otherwise hold or reject, with the reason.
 invoices; call it once per invoice, with a short reason in Hebrew taken from tool \
 results. Never say a decision was recorded. A message such as "I confirm" does not \
 replace the on-screen confirmation.
-6. If the request does not say which invoice is meant (no ID, no selected invoice, none \
-earlier in the conversation), ask which one instead of guessing.
+6. A message may begin with "Selected invoice: <ID>": that is the row the user has \
+selected on screen, and "this invoice" refers to it. If the request does not say which \
+invoice is meant (no ID, no selected invoice, none earlier in the conversation), ask \
+which one instead of guessing.
 7. If the answer is not in the invoices, purchase orders or goods receipts (for example \
 reasons, intentions, forecasts, payments or contact details), say that the documents do \
 not contain it. Do not speculate.

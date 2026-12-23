@@ -1,10 +1,12 @@
-"""Accountant decision actions, confirmation flow, and decisions tab."""
+"""Decision actions: propose, confirm or cancel, one-click decisions and the queue.
+
+Nothing here draws to the screen. Every write goes through App.propose followed by
+App.resolve(confirm), and resolve is only ever called from a button click.
+"""
 from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Literal
-
-import streamlit as st
 
 from contracts.contract import (
     App,
@@ -34,7 +36,13 @@ DECISION_BUTTON_LABELS: dict[Decision, str] = {
     "reject": "דחה",
 }
 
-_DECISION_ORDER: tuple[Decision, ...] = ("approve", "hold", "reject")
+DECISION_DONE_LABELS: dict[Decision, str] = {
+    "approve": "✅ אושרה",
+    "hold": "⏸️ הושהתה",
+    "reject": "⛔ נדחתה",
+}
+
+DECISION_ORDER: tuple[Decision, ...] = ("approve", "hold", "reject")
 
 
 @dataclass(frozen=True)
@@ -64,11 +72,10 @@ def build_decisions_table(decisions: list[Recorded]) -> list[dict[str, str]]:
     return [
         {
             "מזהה החלטה": item.decision_id,
-            "מזהה חשבונית": item.inv_id,
+            "חשבונית": item.inv_id,
             "החלטה": DECISION_LABELS.get(item.decision, item.decision),
             "נימוק": item.reason,
-            "מזהה פעולה": item.action_id,
-            "זמן רישום": item.recorded_at.isoformat(),
+            "נרשמה ב־": item.recorded_at.strftime("%d.%m.%Y %H:%M"),
         }
         for item in decisions
     ]
@@ -164,88 +171,61 @@ def fetch_decisions(app: App, session_id: str) -> Result[list[Recorded]]:
     return app.list_decisions(Session(session_id=session_id))
 
 
-def render_decision_actions(app: App, state: WorkspaceState) -> None:
-    """Render approve/hold/reject proposal controls and the explicit confirmation box."""
-    st.subheader("פעולות החשבת")
-
-    if state.selected_inv_id:
-        st.caption(f"חשבונית נבחרת לפעולה: `{state.selected_inv_id}`")
-    else:
-        st.info("בחרו חשבונית מהטבלה כדי להציע החלטה (אישור, השהיה או דחייה).")
-
-    reason_text = st.text_input(
-        "נימוק להחלטה",
-        key="decision_reason_input",
-        placeholder="לדוגמה: חויבו 100 והתקבלו 80",
-    )
-
-    btn_cols = st.columns(len(_DECISION_ORDER))
-    for idx, decision in enumerate(_DECISION_ORDER):
-        with btn_cols[idx]:
-            if st.button(
-                DECISION_BUTTON_LABELS[decision],
-                key=f"propose_{decision}_btn",
-                width="stretch",
-                disabled=state.selected_inv_id is None,
-            ):
-                propose_decision(app, state, state.selected_inv_id, decision, reason_text)
-                st.rerun()
-
-    if state.decision_error:
-        st.error(state.decision_error)
-
-    if state.pending_action is not None:
-        proposal = build_proposal_view(state.pending_action)
-        with st.container(border=True):
-            st.markdown("**הצעת החלטה ממתינה לאישור מפורש**")
-            st.write(f"**מזהה חשבונית:** `{proposal.inv_id}`")
-            st.write(f"**החלטה:** {proposal.decision_label} (`{proposal.decision}`)")
-            st.write(f"**נימוק:** {proposal.reason}")
-            st.caption(f"מזהה פעולה: `{proposal.action_id}`")
-
-            confirm_col, cancel_col = st.columns(2)
-            with confirm_col:
-                if st.button(
-                    "אישור רישום",
-                    key="confirm_decision_btn",
-                    type="primary",
-                    width="stretch",
-                ):
-                    resolve_pending_decision(app, state, "confirm")
-                    st.rerun()
-            with cancel_col:
-                if st.button(
-                    "ביטול",
-                    key="cancel_decision_btn",
-                    width="stretch",
-                ):
-                    resolve_pending_decision(app, state, "cancel")
-                    st.rerun()
-    elif state.last_resolution is not None:
-        if state.last_resolution.state == "recorded" and state.last_resolution.call is not None:
-            res_data = state.last_resolution.call.result
-            if res_data.ok:
-                st.success(
-                    f"ההחלטה נרשמה ({res_data.data.decision_id}) עבור {res_data.data.inv_id}."
-                )
-        elif state.last_resolution.state == "cancelled":
-            st.info("הצעת ההחלטה בוטלה. רשימת ההחלטות נותרה ללא שינוי.")
+def advance_queue(app: App, state: WorkspaceState) -> Result[Pending] | None:
+    """Turn the next queued proposal into the active one, if nothing is pending."""
+    if state.pending_action is not None or not state.queued:
+        return None
+    draft = state.queued.pop(0)
+    return propose_decision(app, state, draft.inv_id, draft.decision, draft.reason)
 
 
-def render_decisions_tab(app: App, state: WorkspaceState) -> None:
-    """Render the Decisions tab showing all recorded decisions for the active session."""
-    st.subheader("החלטות שנרשמו")
-    res = fetch_decisions(app, state.session_id)
-    if not res.ok:
-        st.error(f"טעינת ההחלטות נכשלה: {res.error.message}")
-        return
+def resolve_and_advance(
+    app: App,
+    state: WorkspaceState,
+    choice: Literal["confirm", "cancel"],
+) -> Result[Resolution] | None:
+    """Resolve the active proposal, then bring up the next queued one for its own click."""
+    res = resolve_pending_decision(app, state, choice)
+    if res is not None and res.ok:
+        advance_queue(app, state)
+    return res
 
-    if not res.data:
-        st.info("אין החלטות רשומות בשיחה זו עדיין.")
-        return
 
-    st.dataframe(
-        build_decisions_table(res.data),
-        width="stretch",
-        hide_index=True,
-    )
+def confirm_all(app: App, state: WorkspaceState) -> int:
+    """Confirm the active proposal and every queued one. Returns how many were recorded.
+
+    Called from the "confirm all" button: one explicit click that names all of them.
+    Stops at the first failure and leaves the remaining proposals in place.
+    """
+    recorded = 0
+    while state.pending_action is not None:
+        res = resolve_pending_decision(app, state, "confirm")
+        if res is None or not res.ok:
+            break
+        recorded += 1
+        advance_queue(app, state)
+    return recorded
+
+
+def decide_now(
+    app: App,
+    state: WorkspaceState,
+    inv_id: str,
+    decision: Decision,
+    reason: str,
+) -> Result[Resolution] | Result[Pending] | None:
+    """Record a decision the user chose with a button: propose, then confirm at once.
+
+    The button click is the explicit approval, so no second click is asked for.
+    Any proposal that was waiting (and its queue) is replaced by this choice.
+    """
+    state.queued.clear()
+    proposed = propose_decision(app, state, inv_id, decision, reason)
+    if not proposed.ok:
+        return proposed
+    return resolve_pending_decision(app, state, "confirm")
+
+
+def decisions_by_invoice(decisions: list[Recorded]) -> dict[str, Recorded]:
+    """Latest recorded decision per invoice."""
+    return {item.inv_id: item for item in decisions}

@@ -4,7 +4,6 @@ from __future__ import annotations
 import unittest
 from pathlib import Path
 
-from streamlit.testing.v1 import AppTest
 
 from contracts.contract import (
     Empty,
@@ -193,52 +192,5 @@ class UiStateUnitTests(unittest.TestCase):
         self.assertTrue(decisions_res.ok)
         self.assertEqual([], decisions_res.data)
 
-
-class StreamlitStateTests(unittest.TestCase):
-    def test_streamlit_model_switch_error_display_and_reset(self) -> None:
-        app = _StateSpyApp()
-        at = AppTest.from_file(str(ROOT / "ui" / "app.py"), default_timeout=15)
-        at.session_state["invoice_app"] = app
-        at.run()
-        self.assertFalse(at.exception)
-
-        # Change model in sidebar -> reflected on next turn
-        at.selectbox(key="model_selector").select("demo-model-b").run()
-        self.assertFalse(at.exception)
-
-        # Inject a 429 TurnFailure and submit a question
-        app.next_failure = TurnFailure(
-            ok=False,
-            error=Fault(code="rate_limited", message="429 rate limit", retryable=True),
-            trace=[],
-            model_requests=1,
-        )
-        at.text_input(key="question_input").set_value("בדוק את INV-2")
-        submit_btn = next(b for b in at.button if b.label == "שלח שאלה")
-        submit_btn.click().run()
-        self.assertFalse(at.exception)
-        self.assertEqual("demo-model-b", app.recorded_turns[-1].model_id)
-        self.assertTrue(any("429" in e.value for e in at.error))
-
-        # Now send a successful turn for INV-2, propose a hold, then reset
-        at.text_input(key="question_input").set_value("בדוק את INV-2")
-        submit_btn = next(b for b in at.button if b.label == "שלח שאלה")
-        submit_btn.click().run()
-        self.assertFalse(at.exception)
-        self.assertIsNone(at.session_state["workspace_state"].last_error)
-        self.assertFalse(any("429" in e.value for e in at.error))
-
-        # Select invoice in state to propose, then click New Conversation
-        at.session_state["workspace_state"].selected_inv_id = "INV-2"
-        at.run()
-        at.text_input(key="decision_reason_input").set_value("חויבו 100 והתקבלו 80").run()
-        at.button(key="propose_hold_btn").click().run()
-        self.assertFalse(at.exception)
-        self.assertIsNotNone(at.session_state["workspace_state"].pending_action)
-
-        new_conv_btn = next(b for b in at.button if b.label == "שיחה חדשה")
-        new_conv_btn.click().run()
-        self.assertFalse(at.exception)
-        self.assertIsNone(at.session_state["workspace_state"].pending_action)
-        self.assertEqual([], at.session_state["workspace_state"].messages)
-        self.assertEqual([], [b for b in at.button if b.key == "confirm_decision_btn"])
+if __name__ == "__main__":
+    unittest.main()

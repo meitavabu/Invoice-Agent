@@ -106,13 +106,18 @@ def refresh_models(app: App, state: WorkspaceState) -> Result[list[ModelOption]]
     return res
 
 
-def submit_question(app: App, state: WorkspaceState, message: str) -> TurnResult:
+def submit_question(
+    app: App,
+    state: WorkspaceState,
+    message: str,
+    **send_kwargs: object,
+) -> TurnResult:
     """Run a chat turn while managing loading state and TurnFailure formatting."""
     state.is_loading = True
     state.last_error = None
     state.last_failure = None
     try:
-        result = send_question(app, state, message)
+        result = send_question(app, state, message, **send_kwargs)
         if not result.ok:
             state.last_failure = result
             formatted = format_turn_failure(result)

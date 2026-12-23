@@ -9,6 +9,8 @@ from contracts.contract import Id, ModelOption
 ROOT = Path(__file__).resolve().parents[1]
 GEMINI_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
 GROQ_ENDPOINT = "https://api.groq.com/openai/v1/chat/completions"
+GROQ_PRIMARY_MODEL: Id = "openai/gpt-oss-120b"
+GROQ_COMPARISON_MODEL: Id = "openai/gpt-oss-20b"
 
 
 class Settings(BaseSettings):
@@ -25,6 +27,11 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def distinct_models(self):
+        if self.active_provider_name() == "Groq":
+            if "primary_model" not in self.model_fields_set:
+                object.__setattr__(self, "primary_model", GROQ_PRIMARY_MODEL)
+            if "comparison_model" not in self.model_fields_set:
+                object.__setattr__(self, "comparison_model", GROQ_COMPARISON_MODEL)
         if self.primary_model == self.comparison_model:
             raise ValueError("PRIMARY_MODEL and COMPARISON_MODEL must differ")
         return self

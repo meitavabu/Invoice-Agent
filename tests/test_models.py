@@ -327,3 +327,35 @@ class ModelTests(unittest.TestCase):
             entry["tool_calls"][0]["extra_content"],
             {"google": {"thought_signature": "sig-123"}},
         )
+
+    def test_groq_fallback_defaults_models_unless_explicitly_overridden(self):
+        from agent.settings import GROQ_COMPARISON_MODEL, GROQ_PRIMARY_MODEL
+
+        with patch.dict(os.environ, {}, clear=True):
+            groq_only = Settings(_env_file=None, groq_api_key="fixture-groq-key")
+            self.assertEqual(groq_only.primary_model, GROQ_PRIMARY_MODEL)
+            self.assertEqual(groq_only.comparison_model, GROQ_COMPARISON_MODEL)
+
+            with self.assertRaises(ValidationError):
+                Settings(
+                    _env_file=None,
+                    groq_api_key="fixture-groq-key",
+                    primary_model=GROQ_COMPARISON_MODEL,
+                )
+
+            gemini_only = Settings(_env_file=None, gemini_api_key="fixture-gemini-key")
+            self.assertEqual(gemini_only.primary_model, "gemini-3-flash-preview")
+            self.assertEqual(gemini_only.comparison_model, "gemini-3.5-flash-lite")
+
+            both_keys = Settings(
+                _env_file=None,
+                gemini_api_key="fixture-gemini-key",
+                groq_api_key="fixture-groq-key",
+            )
+            self.assertEqual(both_keys.primary_model, "gemini-3-flash-preview")
+            self.assertEqual(both_keys.comparison_model, "gemini-3.5-flash-lite")
+
+        with patch.dict(os.environ, {"PRIMARY_MODEL": "custom/primary-1"}, clear=True):
+            overridden = Settings(_env_file=None, groq_api_key="fixture-groq-key")
+            self.assertEqual(overridden.primary_model, "custom/primary-1")
+            self.assertEqual(overridden.comparison_model, GROQ_COMPARISON_MODEL)

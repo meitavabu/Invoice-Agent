@@ -237,7 +237,7 @@ class ApprovalTests(unittest.TestCase):
             Turn(
                 session_id=session_id,
                 request_id="chat-1",
-                model_id="openai/gpt-oss-120b",
+                model_id=Settings(_env_file=None).primary_model,
                 message="Hold INV-2 because billed exceeds received.",
                 selected_inv_id="INV-2",
             )
@@ -261,7 +261,7 @@ class ApprovalTests(unittest.TestCase):
             Turn(
                 session_id=session_id,
                 request_id="chat-2",
-                model_id="openai/gpt-oss-120b",
+                model_id=Settings(_env_file=None).primary_model,
                 message="I confirm",
                 selected_inv_id="INV-2",
             )
@@ -644,7 +644,7 @@ class ApprovalTests(unittest.TestCase):
                 Turn(
                     session_id=s1,
                     request_id="chat-hold-1",
-                    model_id="openai/gpt-oss-120b",
+                    model_id=Settings(_env_file=None).primary_model,
                     message="Put INV-2 on hold due to quantity excess.",
                     selected_inv_id="INV-2",
                 )
@@ -884,7 +884,7 @@ class ApprovalTests(unittest.TestCase):
                 Turn(
                     session_id=s1,
                     request_id="chat-blocking",
-                    model_id="openai/gpt-oss-120b",
+                    model_id=Settings(_env_file=None).primary_model,
                     message="Summarize INV-2",
                 )
             )
@@ -943,7 +943,7 @@ class ApprovalTests(unittest.TestCase):
                 Turn(
                     session_id=session_id,
                     request_id="chat-missing-key",
-                    model_id="openai/gpt-oss-120b",
+                    model_id=Settings(_env_file=None).primary_model,
                     message="List invoices",
                 )
             )
@@ -967,7 +967,7 @@ class ApprovalTests(unittest.TestCase):
             Turn(
                 session_id=crash_session,
                 request_id="chat-crash",
-                model_id="openai/gpt-oss-120b",
+                model_id=Settings(_env_file=None).primary_model,
                 message="Check INV-2",
             )
         )
@@ -1028,7 +1028,7 @@ class ApprovalTests(unittest.TestCase):
             Turn(
                 session_id=session_id,
                 request_id="chat-multi-write",
-                model_id="openai/gpt-oss-120b",
+                model_id=Settings(_env_file=None).primary_model,
                 message="Hold INV-2 and reject INV-3.",
             )
         )
@@ -1104,7 +1104,7 @@ class ApprovalTests(unittest.TestCase):
             Turn(
                 session_id=session_id,
                 request_id="chat-failing-reads",
-                model_id="openai/gpt-oss-120b",
+                model_id=Settings(_env_file=None).primary_model,
                 message="Inspect INV-2.",
             )
         )

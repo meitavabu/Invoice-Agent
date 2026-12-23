@@ -294,3 +294,68 @@ class ModelTests(unittest.TestCase):
                         f"{settings.comparison_model} 0/1 {expected}",
                     ],
                 )
+
+    def test_gemini_endpoint_routing_and_thought_signature_preserved(self):
+        from agent.settings import GEMINI_ENDPOINT, GROQ_ENDPOINT
+
+        gemini_settings = Settings(_env_file=None, gemini_api_key="fixture-gemini-key")
+        self.assertEqual(gemini_settings.active_endpoint(), GEMINI_ENDPOINT)
+        self.assertEqual(gemini_settings.active_provider_name(), "Google AI Studio")
+        self.assertEqual(gemini_settings.live_key(), "fixture-gemini-key")
+
+        groq_only = Settings(_env_file=None, groq_api_key="fixture-groq-key")
+        self.assertEqual(groq_only.active_endpoint(), GROQ_ENDPOINT)
+        self.assertEqual(groq_only.active_provider_name(), "Groq")
+
+        def reply(req: httpx.Request) -> httpx.Response:
+            self.assertEqual(str(req.url), GEMINI_ENDPOINT)
+            return httpx.Response(200, json={"choices": [{"message": {
+                "role": "assistant",
+                "content": None,
+                "tool_calls": [{
+                    "id": "call-gem-1",
+                    "type": "function",
+                    "function": {"name": "match_invoice", "arguments": '{"inv_id":"INV-2"}'},
+                    "extra_content": {"google": {"thought_signature": "sig-123"}},
+                }],
+            }}]})
+
+        with httpx.Client(transport=httpx.MockTransport(reply)) as client:
+            msg = complete(gemini_settings, [{"role": "user", "content": "Check INV-2"}], [TOOL], client=client)
+        entry = msg.history_entry()
+        self.assertEqual(
+            entry["tool_calls"][0]["extra_content"],
+            {"google": {"thought_signature": "sig-123"}},
+        )
+
+    def test_groq_fallback_defaults_models_unless_explicitly_overridden(self):
+        from agent.settings import GROQ_COMPARISON_MODEL, GROQ_PRIMARY_MODEL
+
+        with patch.dict(os.environ, {}, clear=True):
+            groq_only = Settings(_env_file=None, groq_api_key="fixture-groq-key")
+            self.assertEqual(groq_only.primary_model, GROQ_PRIMARY_MODEL)
+            self.assertEqual(groq_only.comparison_model, GROQ_COMPARISON_MODEL)
+
+            with self.assertRaises(ValidationError):
+                Settings(
+                    _env_file=None,
+                    groq_api_key="fixture-groq-key",
+                    primary_model=GROQ_COMPARISON_MODEL,
+                )
+
+            gemini_only = Settings(_env_file=None, gemini_api_key="fixture-gemini-key")
+            self.assertEqual(gemini_only.primary_model, "gemini-3-flash-preview")
+            self.assertEqual(gemini_only.comparison_model, "gemini-3.5-flash-lite")
+
+            both_keys = Settings(
+                _env_file=None,
+                gemini_api_key="fixture-gemini-key",
+                groq_api_key="fixture-groq-key",
+            )
+            self.assertEqual(both_keys.primary_model, "gemini-3-flash-preview")
+            self.assertEqual(both_keys.comparison_model, "gemini-3.5-flash-lite")
+
+        with patch.dict(os.environ, {"PRIMARY_MODEL": "custom/primary-1"}, clear=True):
+            overridden = Settings(_env_file=None, groq_api_key="fixture-groq-key")
+            self.assertEqual(overridden.primary_model, "custom/primary-1")
+            self.assertEqual(overridden.comparison_model, GROQ_COMPARISON_MODEL)

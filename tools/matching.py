@@ -28,6 +28,16 @@ def _duplicate_key(invoice: Invoice) -> tuple[str, str, int]:
     )
 
 
+PRICE_TOLERANCE_PCT = 2.0
+
+
+def _pct(delta: int, base: int) -> float | None:
+    """Return 100 * delta / base rounded to 2 decimals, or None when base is zero."""
+    if base == 0:
+        return None
+    return round(100 * delta / base, 2)
+
+
 def _has_price_variance(expected_minor: int, actual_minor: int) -> bool:
     """Return True when price differs beyond the 2% tolerance (or non-zero vs zero)."""
     if expected_minor == 0:
@@ -52,6 +62,8 @@ def _quantity_excess_gap(
         actual=inv.qty_billed,
         unit="items",
         sources=[inv_key, *gr_keys],
+        delta=inv.qty_billed - total_received,
+        delta_pct=_pct(inv.qty_billed - total_received, total_received),
     )
 
 
@@ -145,6 +157,11 @@ class InvoiceMatcher:
                         actual=inv.unit_price_minor,
                         unit="ILS_minor",
                         sources=[inv_key, po_key],
+                        delta=inv.unit_price_minor - po.unit_price_minor,
+                        delta_pct=_pct(
+                            inv.unit_price_minor - po.unit_price_minor, po.unit_price_minor
+                        ),
+                        tolerance_pct=PRICE_TOLERANCE_PCT,
                     )
                 )
 

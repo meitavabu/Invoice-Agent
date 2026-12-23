@@ -4,12 +4,14 @@ from typing import Annotated, Generic, Literal, Protocol, TypeVar
 from typing_extensions import TypeAliasType
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, NonNegativeInt, PositiveInt, model_validator
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 Id = Annotated[str, Field(min_length=1, pattern=r"^[A-Za-z0-9_.:/-]+$")]
 Text = Annotated[str, Field(min_length=1)]
 Status = Literal["matched", "blocked"]
 Decision = Literal["approve", "hold", "reject"]
 DocType = Literal["invoice", "po", "gr"]
+GapKind = Literal["quantity_excess", "price_variance", "missing_po", "missing_gr",
+                  "duplicate_invoice", "item_mismatch"]
 T = TypeVar("T")
 
 
@@ -105,13 +107,16 @@ Document = Annotated[Invoice | PurchaseOrder | Receipt, Field(discriminator="doc
 
 
 class Gap(DTO):
-    kind: Literal["quantity_excess", "price_variance", "missing_po", "missing_gr",
-                  "duplicate_invoice", "item_mismatch"]
+    kind: GapKind
     field: Text
     expected: int | str | None
     actual: int | str | None
     unit: Literal["items", "ILS_minor", "id", "text"]
     sources: Annotated[list[DocKey], Field(min_length=1)]
+    # v1.1: arithmetic done by the tool so the model never has to calculate.
+    delta: int | None = None            # actual - expected, in `unit` (numeric gaps only)
+    delta_pct: float | None = None      # 100 * delta / expected, rounded to 2 decimals
+    tolerance_pct: float | None = None  # allowed deviation for this gap kind, if any
 
 
 class Match(InvoiceKey):
@@ -130,6 +135,9 @@ class Row(InvoiceKey):
     supplier: Text
     inv_date: date
     status: Status
+    # v1.1: lets a list answer say why an invoice is blocked without one call per invoice.
+    issues: list[GapKind] = Field(default_factory=list)
+    total_minor: NonNegativeInt | None = None  # qty_billed * unit_price_minor
 
 
 class Draft(InvoiceKey):
@@ -205,6 +213,10 @@ class Answer(DTO):
     trace: list[Call]
     model_requests: NonNegativeInt
     pending: Pending | None
+    # v1.1: the agent's recommended decision, and further proposals from the same turn
+    # that still need their own confirmation after `pending` is resolved.
+    recommended: Decision | None = None
+    queued: list[Draft] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def check_pending(self):
@@ -212,6 +224,8 @@ class Answer(DTO):
             raise ValueError("pending only for awaiting_confirmation")
         if any(call.tool == "record_decision" for call in self.trace):
             raise ValueError("a turn cannot write a decision")
+        if self.queued and self.pending is None:
+            raise ValueError("queued proposals require an active pending proposal")
         return self
 
 

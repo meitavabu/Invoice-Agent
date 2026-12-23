@@ -25,7 +25,10 @@
                 "doc_type": "gr",
                 "doc_id": "GR-3"
               }
-            ]
+            ],
+            "delta": 20,
+            "delta_pct": 25.0,
+            "tolerance_pct": null
           },
           {
             "kind": "price_variance",
@@ -42,7 +45,10 @@
                 "doc_type": "po",
                 "doc_id": "PO-3"
               }
-            ]
+            ],
+            "delta": 50,
+            "delta_pct": 5.0,
+            "tolerance_pct": 2.0
           }
         ],
         "documents": [
@@ -97,7 +103,10 @@
                     "doc_type": "gr",
                     "doc_id": "GR-3"
                   }
-                ]
+                ],
+                "delta": 20,
+                "delta_pct": 25.0,
+                "tolerance_pct": null
               },
               {
                 "kind": "price_variance",
@@ -114,7 +123,10 @@
                     "doc_type": "po",
                     "doc_id": "PO-3"
                   }
-                ]
+                ],
+                "delta": 50,
+                "delta_pct": 5.0,
+                "tolerance_pct": 2.0
               }
             ],
             "documents": [
@@ -189,7 +201,10 @@
                         "doc_type": "gr",
                         "doc_id": "GR-3"
                       }
-                    ]
+                    ],
+                    "delta": 20,
+                    "delta_pct": 25.0,
+                    "tolerance_pct": null
                   },
                   {
                     "kind": "price_variance",
@@ -206,7 +221,10 @@
                         "doc_type": "po",
                         "doc_id": "PO-3"
                       }
-                    ]
+                    ],
+                    "delta": 50,
+                    "delta_pct": 5.0,
+                    "tolerance_pct": 2.0
                   }
                 ],
                 "documents": [

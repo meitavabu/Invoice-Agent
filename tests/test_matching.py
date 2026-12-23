@@ -79,6 +79,28 @@ def _inv(
 class MatchingTests(unittest.TestCase):
     """Verify match_invoice rules, tolerances, and edge cases."""
 
+    def test_gaps_carry_tool_computed_deltas(self):
+        """The tool, not the model, reports the difference and its percentage."""
+        res = match_invoice(
+            InvoiceKey(inv_id="INV-1"),
+            invoices=[_inv(qty_billed=100, unit_price_minor=1060)],
+            purchase_orders=[_po(unit_price_minor=1000)],
+            receipts=[_gr(qty_received=80)],
+        )
+        self.assertTrue(res.ok)
+        gaps = {gap.kind: gap for gap in res.data.gaps}
+        qty, price = gaps["quantity_excess"], gaps["price_variance"]
+        self.assertEqual((20, 25.0, None), (qty.delta, qty.delta_pct, qty.tolerance_pct))
+        self.assertEqual((60, 6.0, 2.0), (price.delta, price.delta_pct, price.tolerance_pct))
+
+        cheaper = match_invoice(
+            InvoiceKey(inv_id="INV-1"),
+            invoices=[_inv(unit_price_minor=940)],
+            purchase_orders=[_po(unit_price_minor=1000)],
+            receipts=[_gr(qty_received=100)],
+        )
+        self.assertEqual((-60, -6.0), (cheaper.data.gaps[0].delta, cheaper.data.gaps[0].delta_pct))
+
     def test_price_tolerance_boundaries(self):
         for price, expected_status in [(980, "matched"), (1020, "matched"), (979, "blocked"), (1021, "blocked")]:
             with self.subTest(unit_price_minor=price):

@@ -108,15 +108,91 @@ class QueriesTests(unittest.TestCase):
         self.assertTrue(res_all_dec1.ok)
         self.assertEqual(["INV-01", "INV-02", "INV-03"], [row.inv_id for row in res_all_dec1.data])
 
-        # No results -> empty list
+        # A known supplier with no invoice in the range -> empty list
         res_empty = list_invoices(
-            Filters(supplier="NonExistent"),
+            Filters(supplier="Beta", from_date=date(2026, 12, 2)),
             invoices=invoices,
             purchase_orders=pos,
             receipts=grs,
         )
         self.assertTrue(res_empty.ok)
         self.assertEqual([], res_empty.data)
+
+    def test_supplier_name_is_resolved_or_reported(self):
+        invoices = [
+            _inv("INV-01", po_id="PO-1", supplier="Delta", inv_date=date(2026, 12, 1), qty_billed=100),
+            _inv("INV-02", po_id="PO-2", supplier="Alpha Logistics", inv_date=date(2026, 12, 1), qty_billed=120),
+            _inv("INV-03", po_id="PO-3", supplier="Alpha Office", inv_date=date(2026, 12, 2), qty_billed=100),
+        ]
+        pos = [_po("PO-1"), _po("PO-2"), _po("PO-3")]
+        grs = [
+            _gr("GR-1", po_id="PO-1", qty_received=100),
+            _gr("GR-2", po_id="PO-2", qty_received=80),
+            _gr("GR-3", po_id="PO-3", qty_received=100),
+        ]
+        queries = DocumentQueries(invoices=invoices, purchase_orders=pos, receipts=grs)
+
+        # Suffix, punctuation and a one-letter typo all resolve to the same supplier.
+        for written in ("Delta Ltd.", "DELTA", "Dellta", 'דלתא בע"מ Delta'):
+            with self.subTest(written=written):
+                res = queries.list_invoices(Filters(supplier=written))
+                self.assertTrue(res.ok)
+                self.assertEqual(["INV-01"], [row.inv_id for row in res.data])
+
+        # A partial name that fits exactly one supplier resolves to it.
+        res = queries.list_invoices(Filters(supplier="logistics"))
+        self.assertTrue(res.ok)
+        self.assertEqual(["Alpha Logistics"], [row.supplier for row in res.data])
+
+        # A partial name that fits two suppliers is reported, with the candidates.
+        ambiguous = queries.list_invoices(Filters(supplier="Alpha"))
+        self.assertFalse(ambiguous.ok)
+        self.assertEqual("invalid_input", ambiguous.error.code)
+        self.assertIn("Alpha Logistics", ambiguous.error.message)
+        self.assertIn("Alpha Office", ambiguous.error.message)
+
+        # An unknown supplier is an error that lists the known names, not an empty list.
+        unknown = queries.list_invoices(Filters(supplier="NonExistent"))
+        self.assertFalse(unknown.ok)
+        self.assertEqual("not_found", unknown.error.code)
+        self.assertIn("Delta", unknown.error.message)
+
+    def test_supplier_with_only_legal_suffixes_does_not_match_unrelated_queries(self):
+        invoices = [
+            _inv("INV-01", po_id="PO-1", supplier="Delta", inv_date=date(2026, 12, 1), qty_billed=100),
+            _inv("INV-02", po_id="PO-2", supplier="Company Ltd.", inv_date=date(2026, 12, 1), qty_billed=100),
+            _inv("INV-03", po_id="PO-3", supplier="Co.", inv_date=date(2026, 12, 2), qty_billed=100),
+        ]
+        pos = [_po("PO-1"), _po("PO-2"), _po("PO-3")]
+        grs = [
+            _gr("GR-1", po_id="PO-1", qty_received=100),
+            _gr("GR-2", po_id="PO-2", qty_received=100),
+            _gr("GR-3", po_id="PO-3", qty_received=100),
+        ]
+        queries = DocumentQueries(invoices=invoices, purchase_orders=pos, receipts=grs)
+
+        unknown = queries.list_invoices(Filters(supplier="NonExistent"))
+        self.assertFalse(unknown.ok)
+        self.assertEqual("not_found", unknown.error.code)
+
+        fuzzy = queries.list_invoices(Filters(supplier="Dellta"))
+        self.assertTrue(fuzzy.ok)
+        self.assertEqual(["INV-01"], [row.inv_id for row in fuzzy.data])
+
+    def test_rows_carry_issue_kinds_and_total(self):
+        invoices = [
+            _inv("INV-01", po_id="PO-1", supplier="Delta", inv_date=date(2026, 12, 1), qty_billed=100),
+            _inv("INV-02", po_id="PO-2", supplier="Delta", inv_date=date(2026, 12, 1), qty_billed=120),
+        ]
+        pos = [_po("PO-1"), _po("PO-2")]
+        grs = [_gr("GR-1", po_id="PO-1", qty_received=100), _gr("GR-2", po_id="PO-2", qty_received=80)]
+        rows = DocumentQueries(invoices=invoices, purchase_orders=pos, receipts=grs).list_invoices(Filters()).data
+        by_id = {row.inv_id: row for row in rows}
+        self.assertEqual([], by_id["INV-01"].issues)
+        self.assertEqual(["quantity_excess"], by_id["INV-02"].issues)
+        self.assertEqual(
+            invoices[1].qty_billed * invoices[1].unit_price_minor, by_id["INV-02"].total_minor
+        )
 
     def test_injected_match_result_controls_row_status(self):
         invoices = [_inv("INV-1"), _inv("INV-2")]

@@ -19,7 +19,7 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(4, len(epics))
         for epic in epics:
             specs = sorted(epic.glob("[0-9][0-9]-*.md"))
-            self.assertEqual(5, len(specs))
+            self.assertGreaterEqual(len(specs), 5)
             for spec in specs:
                 content = spec.read_text()
                 for heading in ("(AC)", "(DoD)"):

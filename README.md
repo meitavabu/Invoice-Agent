@@ -1,85 +1,100 @@
-# Invoice Agent — Three-Way Invoice Matching Assistant
+# Invoice Agent: three-way invoice matching
 
-An accounts payable assistant that reconciles supplier invoices (`Invoice`) against purchase orders (`PurchaseOrder`) and goods receipts (`Receipt`), surfaces every numeric and document discrepancy deterministically, and requires explicit confirmation before recording any decision.
+An AI agent for an accounts-payable accountant. It checks a supplier invoice against
+its purchase order and goods receipt, explains every gap with the expected and actual
+value, shows the three documents side by side, recommends approve, hold or reject, and
+records a decision only after the accountant clicks a button. The interface is in Hebrew.
 
-- [Project Overview & Epic Map](docs/README.md)
-- [API Contract & Matching Rules](contracts/README.md)
-- [Technical Report (Markdown)](docs/report.md) · [Technical Report (PDF)](report.pdf)
+- [Report](docs/report.md) · [Report (PDF)](report.pdf) · [Landing page source](site/)
+- [Contract and matching rules](contracts/README.md) · [Task specs per epic](docs/README.md)
+- [Evaluation: how it is run and what is measured](evaluation/results/README.md)
 
-## Prerequisites
+## Requirements
 
-- **Python 3.13** (`>=3.13,<3.14`, pinned in [.python-version](.python-version))
-- **uv** package and environment manager
-- **Git**
-
-## Local Setup & Verification
-
-From the repository root:
+Python 3.13 (pinned in `.python-version`), [uv](https://docs.astral.sh/uv/) and git.
 
 ```sh
-git config core.hooksPath .githooks
+git config core.hooksPath .githooks     # blocks direct pushes to main, checks branch names
 uv python install 3.13
 uv sync --locked
-uv run python -m contracts.verify
+uv run python -m contracts.verify       # contract schemas and examples
 uv run python -m unittest discover -s tests
 ```
 
-- `git config core.hooksPath .githooks` enables local branch-naming checks and blocks direct pushes to `main`.
-- Contract verification, shared JSON example validation, and the unit test suite run completely offline without an API key.
+Everything above runs offline, without a key.
 
-## Groq Model Configuration & Key Security
+## Key and models
 
-The project uses GroqCloud Free tier with `openai/gpt-oss-120b` (primary) and `openai/gpt-oss-20b` (comparison). See [docs/epic-2-agent/model-selection.md](docs/epic-2-agent/model-selection.md) for quota limits and model details.
+The agent uses two Google AI Studio models through its OpenAI-compatible endpoint:
+`gemini-3-flash-preview` (default) and `gemini-3.5-flash-lite` (comparison). Both can be
+changed with `PRIMARY_MODEL` and `COMPARISON_MODEL`; see
+[model-selection.md](docs/epic-2-agent/model-selection.md).
 
-1. Create a free API key at [Groq Console](https://console.groq.com/keys).
-2. Copy [.env.example](.env.example) to `.env` at the repository root (already gitignored in [.gitignore](.gitignore)) and set:
-   ```sh
-   GROQ_API_KEY=your-key-here
-   ```
-3. For hosted Streamlit deployments, configure `GROQ_API_KEY = "your-key-here"` in Streamlit Secrets instead of `.env`. Process environment variables override `.env`.
-4. Verify live model connectivity and tool calling (consumes 1 request per configured model):
-   ```sh
-   uv run python -m agent.check_models
-   ```
+1. Create a key in [Google AI Studio](https://aistudio.google.com/apikey).
+2. Copy `.env.example` to `.env` (gitignored) and set `GEMINI_API_KEY=...`.
+   In a deployment, put `GEMINI_API_KEY` in the platform's Secrets instead.
+3. Check that both models answer and call a tool (one request each):
+   `uv run python -m agent.check_models`
 
-Never commit `.env`, `.streamlit/secrets.toml`, or API keys to Git. Settings are loaded via `pydantic.SecretStr` with `hide_input_in_errors=True` in [agent/settings.py](agent/settings.py).
+Environment variables:
 
-## Reproducible Evaluation & Reporting
+| Name | Required | Meaning |
+|---|---|---|
+| `GEMINI_API_KEY` | yes | Google AI Studio key |
+| `PRIMARY_MODEL`, `COMPARISON_MODEL` | no | the two model IDs shown in the app |
+| `AGENT_TODAY` | no | the date the agent treats as today (default: 2026-12-03, the data's scenario date) |
+| `INVOICE_AGENT_MODE=fixture` | no | run the UI on three sample invoices without a model |
+| `GROQ_API_KEY`, `API_ENDPOINT` | no | alternative provider, used only when no Gemini key is set |
 
-Run the deterministic evaluation checks and report builder:
+Never commit `.env` or `.streamlit/secrets.toml`. The key is loaded as `SecretStr` and
+is never printed.
 
-```sh
-# 1. Verify 1 passing case + 2 deliberate failure cases (omitted gap & unauthorized write)
-uv run python -m evaluation.runner --mode demo-checks
-
-# 2. Run the full 33-case frozen suite against offline reference fixtures
-uv run python -m evaluation.runner --mode fixture --output evaluation/results/fixture-runs.jsonl
-
-# 3. Run the full 33-case suite against a live Groq model (requires GROQ_API_KEY)
-uv run python -m evaluation.runner --mode live --model-id openai/gpt-oss-120b --delay-seconds 18 --output evaluation/results/openai-gpt-oss-120b.jsonl
-
-# 4. Summarize model runs with 95% Wilson CI, weighted selection, and SVG error-bar chart
-uv run python -m evaluation.summarize --runs evaluation/results/openai-gpt-oss-120b.jsonl --runs evaluation/results/openai-gpt-oss-20b.jsonl --output-dir evaluation/results --quota-daily 100 --quota-rpm 30 --quota-date 2026-12-21 --label live-evaluation
-
-# 5. Rebuild report.pdf and static site assets (including live comparison.svg)
-uv run python -m evaluation.build_report
-uv run python -m evaluation.build_site --live-svg evaluation/results/comparison.svg
-```
-
-## Running the Streamlit UI
+## Running the app
 
 ```sh
 uv run streamlit run ui/app.py
 ```
 
-When `GROQ_API_KEY` is configured (in `.env` or environment/Secrets), the UI runs in live mode via `agent.service.create_live_app` against the 120-invoice dataset in `data/generated/`. Set `INVOICE_AGENT_MODE=fixture` (or omit the key) to run offline against `FixtureApp`.
+Without a key the app stops with a message saying which variable to set.
 
-## Repository Layout
+Deploying on Streamlit Community Cloud: main file `ui/app.py`, Python 3.13, and
+`GEMINI_API_KEY = "..."` in the app's Secrets. On the free tier the app sleeps when
+idle, so the first load can take tens of seconds.
 
-| Component | Responsibility | Key Files |
-|---|---|---|
-| Shared Contract | Strict Pydantic DTOs, schemas, and JSON reference fixtures | [contracts/contract.py](contracts/contract.py), [contracts/schemas.json](contracts/schemas.json) |
-| Model Adapter & Config | Groq adapter (`complete`), `Settings`, and live model check | [agent/models.py](agent/models.py), [agent/settings.py](agent/settings.py), [agent/check_models.py](agent/check_models.py) |
-| Evaluation & Report | 33-case frozen suite, checkers, runner, summarizer, and PDF builder | [evaluation/cases.json](evaluation/cases.json), [evaluation/checkers.py](evaluation/checkers.py), [evaluation/runner.py](evaluation/runner.py), [evaluation/summarize.py](evaluation/summarize.py), [evaluation/build_report.py](evaluation/build_report.py) |
-| Evaluation Results | Run outputs, comparison instructions, and generated reports | [evaluation/results/README.md](evaluation/results/README.md), [docs/report.md](docs/report.md), [report.pdf](report.pdf) |
-| Epic Specifications | Detailed requirements, AC, and DoD across Epics 1–4 | [docs/README.md](docs/README.md) |
+## Evaluation
+
+42 Hebrew questions on the same data the app uses. The full procedure, including how
+to stay within the free-tier quota, is in
+[evaluation/results/README.md](evaluation/results/README.md).
+
+```sh
+uv run python -m evaluation.build_cases --check        # cases.json matches the specs
+uv run python -m evaluation.runner --mode oracle       # every case is passable (no key)
+uv run python -m evaluation.runner --mode demo-checks  # the checkers catch wrong answers
+
+uv run python -m evaluation.runner --mode live --model-id gemini-3-flash-preview \
+  --delay-seconds 15 --output evaluation/results/gemini-3-flash-preview.jsonl
+uv run python -m evaluation.runner --mode live --model-id gemini-3.5-flash-lite \
+  --delay-seconds 15 --output evaluation/results/gemini-3.5-flash-lite.jsonl
+uv run python -m evaluation.summarize \
+  --runs evaluation/results/gemini-3-flash-preview.jsonl \
+  --runs evaluation/results/gemini-3.5-flash-lite.jsonl \
+  --output-dir evaluation/results \
+  --quota-daily <per day> --quota-rpm <per minute> --quota-date <YYYY-MM-DD checked>
+
+uv run python -m evaluation.build_report   # docs/report.md -> report.pdf
+uv run python -m evaluation.build_site --live-svg evaluation/results/comparison.svg
+```
+
+## Layout
+
+| Folder | What is there |
+|---|---|
+| `contracts/` | the typed contract between tools, agent, UI and evaluation (v1.1), JSON schemas and examples |
+| `data/` | `generate.py` (seed 42) and the generated CSV files |
+| `tools/` | the four tools: matching, queries, decisions |
+| `agent/` | `prompts.py` (the system prompt), `approvals.py` (the agent loop and approval gate), `models.py` (provider adapter), `service.py` (the App used by UI and evaluation) |
+| `ui/` | the Streamlit app |
+| `evaluation/` | questions, checkers, runner, offline oracle, summary, report and site builders |
+| `site/` | the landing page, published by `.github/workflows/pages.yml` |
+| `AGENTS.md` | the instructions file for the AI coding tools |

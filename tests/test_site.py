@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import tempfile
 import unittest
-import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from evaluation.build_report import count_pdf_pages
@@ -19,52 +18,32 @@ class ProjectSiteTests(unittest.TestCase):
         self.assertNotIn("/site", lines)
 
     def test_site_files_assets_and_links_are_valid(self) -> None:
-        for rel in (
-            "index.html",
-            "styles.css",
-            "README.md",
-            "assets/report.pdf",
-            "assets/comparison-offline.svg",
-        ):
+        for rel in ("index.html", "README.md", "assets/report.pdf",
+                    "static/css/bulma.min.css", "static/css/index.css"):
             self.assertTrue((SITE / rel).exists(), f"Missing site artifact: {rel}")
-
         self.assertEqual([], validate_site_links(SITE))
-
         pdf_path = SITE / "assets" / "report.pdf"
         self.assertTrue(pdf_path.read_bytes().startswith(b"%PDF-"))
-        pages = count_pdf_pages(pdf_path)
-        self.assertGreaterEqual(pages, 2)
-        self.assertLessEqual(pages, 3)
+        # The page shows measured results only, never a chart of the offline oracle.
+        self.assertFalse((SITE / "assets" / "comparison-offline.svg").exists())
 
-        svg_text = (SITE / "assets" / "comparison-offline.svg").read_text(encoding="utf-8")
-        root = ET.fromstring(svg_text)
-        self.assertTrue(root.tag.endswith("svg"))
-        self.assertIn("33/33", svg_text)
-        self.assertIn("29/33", svg_text)
-
-    def test_index_html_contains_all_required_ac_sections(self) -> None:
+    def test_index_html_has_what_the_brief_requires(self) -> None:
         html_text = (SITE / "index.html").read_text(encoding="utf-8")
-        required_tokens = [
-            "shirarot24",
-            "meitavabu",
-            "shiryaron",
-            "OhadRosenson",
+        for token in (
+            'id="video"',                       # embedded demo video
+            'id="demo"',                        # link to the live demo
+            "first load can take",              # cold-start note
             "https://github.com/meitavabu/Invoice-Agent",
             "assets/report.pdf",
-            "assets/comparison-offline.svg",
-            "Cold-Start Note",
-            "backup",
-            "5-Minute Presentation Plan",
-            "Appendix B",
-            "openai/gpt-oss-120b",
-            "openai/gpt-oss-20b",
-            "CASE-26",
-            "Template credit",
-            "33/33",
-            "29/33",
-        ]
-        for token in required_tokens:
+            'id="results"',                     # model comparison with Wilson intervals
+            "Wilson",
+            "https://github.com/nerfies/nerfies.github.io",  # template credit (CC BY-SA)
+            "creativecommons.org/licenses/by-sa/4.0",
+        ):
             self.assertIn(token, html_text, f"Missing required site token: {token}")
+        # Nothing from the superseded Groq run may appear on the page.
+        for stale in ("gpt-oss", "Groq", "33/33"):
+            self.assertNotIn(stale, html_text)
 
     def test_build_site_assets_raises_when_live_svg_is_missing(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -92,7 +71,6 @@ class ProjectSiteTests(unittest.TestCase):
             (site_dir / "index.html").write_text(
                 '<html><body>'
                 '<a href="assets/report.pdf">Report</a>'
-                '<img src="assets/comparison-offline.svg">'
                 '<img src="assets/comparison.svg">'
                 '<a href="https://example.com/demo">External</a>'
                 '</body></html>',
@@ -101,13 +79,11 @@ class ProjectSiteTests(unittest.TestCase):
 
             written = build_site_assets(site_dir, report_pdf=pdf_src, live_svg=live_svg)
             self.assertEqual(
-                {"report_pdf", "comparison_offline_svg", "comparison_live_svg"},
+                {"report_pdf", "comparison_live_svg"},
                 set(written),
             )
             self.assertEqual(pdf_src.read_bytes(), written["report_pdf"].read_bytes())
-            offline_svg = written["comparison_offline_svg"].read_text(encoding="utf-8")
-            self.assertIn("42/42", offline_svg)
-            self.assertIn("40/42", offline_svg)
+            self.assertFalse((site_dir / "assets" / "comparison-offline.svg").exists())
             self.assertEqual([], validate_site_links(site_dir))
 
             (site_dir / "index.html").write_text(

@@ -11,9 +11,6 @@ from collections.abc import Sequence
 from html.parser import HTMLParser
 from pathlib import Path
 
-from evaluation.checkers import load_cases
-from evaluation.runner import FixtureApp, get_git_revision, run_suite
-from evaluation.summarize import compare_models, render_svg_chart
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_SITE_DIR = REPO_ROOT / "site"
@@ -32,6 +29,9 @@ class _SiteLinkParser(HTMLParser):
         for name, value in attrs:
             if name in ("href", "src") and value:
                 self.refs.append(value)
+
+
+TODO_MARKER = "TODO(team)"
 
 
 def validate_site_links(site_dir: Path = DEFAULT_SITE_DIR) -> list[str]:
@@ -60,7 +60,11 @@ def build_site_assets(
     report_pdf: Path = DEFAULT_REPORT_PDF,
     live_svg: Path | None = None,
 ) -> dict[str, Path]:
-    """Copy report.pdf and render the offline comparison SVG into site/assets/."""
+    """Copy report.pdf and the live comparison chart into site/assets/ and check links.
+
+    The page shows measured model results only. The offline oracle is not a model,
+    so no chart is generated from it.
+    """
     assets_dir = site_dir / "assets"
     assets_dir.mkdir(parents=True, exist_ok=True)
     written: dict[str, Path] = {}
@@ -71,29 +75,6 @@ def build_site_assets(
     shutil.copyfile(report_pdf, dest_pdf)
     written["report_pdf"] = dest_pdf
 
-    cases = load_cases()
-    rev = get_git_revision()
-    runs_a = run_suite(
-        cases,
-        lambda: FixtureApp(mode="passing"),
-        model_id="demo-model-a",
-        revision=rev,
-    )
-    runs_b = run_suite(
-        cases,
-        lambda: FixtureApp(mode="omit_second_gap"),
-        model_id="demo-model-b",
-        revision=rev,
-    )
-    report = compare_models(
-        cases,
-        {"demo-model-a": runs_a, "demo-model-b": runs_b},
-        label="offline-fixture-baseline",
-    )
-    dest_offline_svg = assets_dir / "comparison-offline.svg"
-    dest_offline_svg.write_text(render_svg_chart(report), encoding="utf-8")
-    written["comparison_offline_svg"] = dest_offline_svg
-
     if live_svg is not None:
         if not live_svg.exists():
             raise FileNotFoundError(f"Missing live comparison SVG at {live_svg}")
@@ -101,12 +82,16 @@ def build_site_assets(
         shutil.copyfile(live_svg, dest_live_svg)
         written["comparison_live_svg"] = dest_live_svg
 
-    if (site_dir / "index.html").exists():
+    index = site_dir / "index.html"
+    if index.exists():
         missing = validate_site_links(site_dir)
         if missing:
             raise FileNotFoundError(
-                f"Broken local link(s) in {site_dir / 'index.html'}: {', '.join(missing)}"
+                f"Broken local link(s) in {index}: {', '.join(missing)}"
             )
+        todos = index.read_text(encoding="utf-8").count(TODO_MARKER)
+        if todos:
+            print(f"WARNING: {index} still has {todos} '{TODO_MARKER}' placeholder(s) to fill before submission.")
 
     return written
 

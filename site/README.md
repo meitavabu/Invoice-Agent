@@ -1,28 +1,21 @@
-# Project Submission Site
+# Project landing page
 
-Static submission website for [Task 4.5](../docs/epic-4-evaluation/05-site.md), served from `site/` with zero external CDN dependencies.
+A single static page built on the [Nerfies](https://github.com/nerfies/nerfies.github.io)
+project-page template (CC BY-SA 4.0; the credit is in the footer and must stay).
+`static/css/` holds the template's two stylesheets, unchanged.
 
-## Regenerating Static Assets
+## Publishing
 
-Build `site/assets/report.pdf` (copied from [report.pdf](../report.pdf)) and `site/assets/comparison-offline.svg` using [build_site.py](../evaluation/build_site.py):
+GitHub Pages can only serve a branch's root or `/docs`, so this folder is published by
+the workflow in `.github/workflows/pages.yml`. One-time setup: repository
+Settings → Pages → Source: **GitHub Actions**. Every push to `main` that touches
+`site/` redeploys it.
 
-```sh
-uv run python -m evaluation.build_site
-```
+## Before submission
 
-Once live Groq evaluation runs produce `evaluation/results/comparison.svg`, pass `--live-svg evaluation/results/comparison.svg` and update [index.html](index.html) to reference the live chart and selected model.
-
-## Local Preview
-
-```sh
-uv run python -m http.server -d site 8000
-```
-
-Open `http://localhost:8000` in a private browser window to verify layout, SVG chart rendering, and PDF download.
-
-## Publishing via GitHub Pages
-
-After Epic 1–4 PRs merge to `main` and Task 3.5 / 4.3 links and metrics are populated:
-
-1. In GitHub repository **Settings → Pages**, set **Source** to **Deploy from a branch** (`main`, `/site` or configure a GitHub Pages workflow on `main` from an account with `workflow` scope).
-2. Verify the live GitHub Pages URL, hosted Streamlit demo link, embedded 3–5 minute video, and `assets/report.pdf` download in an incognito/private browser window.
+1. Rebuild the report and copy it with the live chart:
+   `uv run python -m evaluation.build_report` then
+   `uv run python -m evaluation.build_site --live-svg evaluation/results/comparison.svg`
+2. Replace every `TODO(team)` in `index.html`: member names, live demo URL, embedded
+   video, results. `build_site` prints a warning while any are left.
+3. Open the published page and click every link.

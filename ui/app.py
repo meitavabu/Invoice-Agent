@@ -112,7 +112,7 @@ def _get_app() -> App:
         app = _create_default_app()
         if app is None:
             st.error(
-                "לא הוגדר מפתח למודל. הגדירו CF_API_TOKEN ו־CF_ACCOUNT_ID (או GEMINI_API_KEY / GROQ_API_KEY) "
+                "לא הוגדר מפתח למודל. הגדירו CF_API_TOKEN (או GEMINI_API_KEY / GROQ_API_KEY) "
                 "בקובץ ‎.env‎ (מקומית) או ב־Secrets של הפריסה, וטענו את העמוד מחדש."
             )
             st.caption(

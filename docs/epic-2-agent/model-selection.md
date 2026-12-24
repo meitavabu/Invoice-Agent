@@ -38,7 +38,7 @@
 ## התאמות בקוד עבור Cloudflare Workers AI
 
 - `contracts/contract.py` ו־`contracts/schemas.json`: התו `@` נוסף לתבנית `Id` כדי לאפשר מזהי מודל במבנה `@cf/...`.
-- `Settings` טוען את `CF_API_TOKEN` ו־`CF_ACCOUNT_ID` (או `API_ENDPOINT`) מ־`.env` או מ־Secrets של הפריסה, כ־`SecretStr`. בלי טוקן Cloudflare יש תמיכת גיבוי ב־`GEMINI_API_KEY` וב־`GROQ_API_KEY` עם ברירות מחדל מתאימות לכל ספק.
+- `Settings` טוען את `CF_API_TOKEN` בלבד מ־`.env` או מ־Secrets של הפריסה, כ־`SecretStr` (כתובת ה־endpoint מוגדרת ב־`CF_ENDPOINT`, וניתנת לדריסה עם `API_ENDPOINT`). בלי טוקן Cloudflare יש תמיכת גיבוי ב־`GEMINI_API_KEY` וב־`GROQ_API_KEY` עם ברירות מחדל מתאימות לכל ספק.
 - `AssistantMessage.history_entry()` שולח רק `role`, `content` (מחרוזת ריקה במקום `null`), `tool_calls` ו־`extra_content` כשקיים, כדי למנוע שגיאות HTTP 400 ב־Turn 2 ב־`@cf/openai/gpt-oss-20b`.
 - `complete()` שולח `max_tokens: 4096` בכל בקשה, כי ברירת המחדל של Cloudflare היא 256 טוקנים בלבד וקוטעת מודלי חשיבה.
 - `App.list_models` מחזיר את שני המודלים, והמודל הראשי ראשון. הבחירה בסרגל הצד חלה מהשאלה הבאה.

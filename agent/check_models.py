@@ -26,7 +26,6 @@ def main() -> int:
     try:
         settings = Settings()
         settings.live_key()
-        settings.active_endpoint()
     except ValueError as exc:
         print(str(exc), file=sys.stderr)
         return 2

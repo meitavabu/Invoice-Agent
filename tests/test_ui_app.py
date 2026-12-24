@@ -162,7 +162,6 @@ class WorkspaceAppTests(unittest.TestCase):
             os.environ,
             {
                 "CF_API_TOKEN": "",
-                "CF_ACCOUNT_ID": "",
                 "GEMINI_API_KEY": "",
                 "GROQ_API_KEY": "",
                 "INVOICE_AGENT_MODE": "",

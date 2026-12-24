@@ -4,7 +4,7 @@ Epic 2 · Agent and models · Owner: Member 2 (`@meitavabu`).
 
 ## Scope
 
-Add the weighted model selection table (Class 5, Part B: filter first, then score `S = Σ w·s`) to `docs/epic-2-agent/model-selection.md`, using only measured values from the official Phase 4 evaluation (`rev=266a623`), Cloudflare Workers AI free-tier quotas (checked `2026-12-22`), full 46-case run timings (PR #36), and two human reviewers' Hebrew quality scores (`Meitav Abu` and `Shira Rot`).
+Add the weighted model selection table (Class 5, Part B: filter first, then score `S = Σ w·s`) to `docs/epic-2-agent/model-selection.md`, using only measured values from the official Phase 4 evaluation ([`rev=266a623`](https://github.com/meitavabu/Invoice-Agent/commit/266a623a1d238ff16be15b6ff4df6adc3cc7a36d)), Cloudflare Workers AI free-tier quotas (checked `2026-12-22`), full 46-case run timings ([PR #36](https://github.com/meitavabu/Invoice-Agent/pull/36)), and two human reviewers' Hebrew quality scores (`Meitav Abu` and `Shira Rot`).
 
 **Expected outputs and locations:** `docs/epic-2-agent/model-selection.md`, `docs/epic-2-agent/10-model-selection.md`, `docs/epic-2-agent/README.md`.
 

@@ -375,27 +375,16 @@ class ModelTests(unittest.TestCase):
             self.assertEqual(overridden.comparison_model, GROQ_COMPARISON_MODEL)
 
     def test_cloudflare_workers_ai_defaults_and_endpoint_validation(self):
-        from agent.settings import CF_COMPARISON_MODEL, CF_ENDPOINT_TEMPLATE, CF_PRIMARY_MODEL
+        from agent.settings import CF_COMPARISON_MODEL, CF_ENDPOINT, CF_PRIMARY_MODEL
 
         with patch.dict(os.environ, {}, clear=True):
-            cf = Settings(
-                _env_file=None,
-                cf_api_token="fixture-cf-token",
-                cf_account_id="abc123account",
-            )
+            cf = Settings(_env_file=None, cf_api_token="fixture-cf-token")
             self.assertTrue(cf.has_live_key())
             self.assertEqual(cf.active_provider_name(), "Cloudflare Workers AI")
             self.assertEqual(cf.live_key(), "fixture-cf-token")
-            self.assertEqual(
-                cf.active_endpoint(),
-                CF_ENDPOINT_TEMPLATE.format(account_id="abc123account"),
-            )
+            self.assertEqual(cf.active_endpoint(), CF_ENDPOINT)
             self.assertEqual(cf.primary_model, CF_PRIMARY_MODEL)
             self.assertEqual(cf.comparison_model, CF_COMPARISON_MODEL)
-
-            missing_acct = Settings(_env_file=None, cf_api_token="fixture-cf-token")
-            with self.assertRaises(ValueError):
-                missing_acct.active_endpoint()
 
             explicit_endpoint = Settings(
                 _env_file=None,
@@ -410,11 +399,7 @@ class ModelTests(unittest.TestCase):
     def test_history_entry_strips_extra_nulls_and_complete_sets_max_tokens(self):
         from agent.models import DEFAULT_MAX_TOKENS
 
-        settings = Settings(
-            _env_file=None,
-            cf_api_token="fixture-cf-token",
-            cf_account_id="abc123account",
-        )
+        settings = Settings(_env_file=None, cf_api_token="fixture-cf-token")
         seen_payloads = []
 
         def reply(req: httpx.Request) -> httpx.Response:

@@ -11,17 +11,17 @@ Switch the default model provider from Google AI Studio to Cloudflare Workers AI
 ## What changed
 
 - **Contract (`contracts/contract.py`, `contracts/schemas.json`):** Allow `@` in `Id` (`^[A-Za-z0-9_.@:/-]+$`) so Cloudflare model IDs (`@cf/...`) validate across `Settings`, `Turn`, `Run`, and `ModelOption`. Schemas regenerated with `python -m contracts.verify --export`.
-- **Settings (`agent/settings.py`, `.env.example`, `agent/check_models.py`):** Added `CF_API_TOKEN` and `CF_ACCOUNT_ID` (with `API_ENDPOINT` override) as the primary provider, keeping Google AI Studio (`GEMINI_API_KEY`) and Groq (`GROQ_API_KEY`) as optional fallbacks with provider-specific default models when unset. Defaults are `@cf/google/gemma-4-26b-a4b-it` (primary) and `@cf/openai/gpt-oss-20b` (comparison).
+- **Settings (`agent/settings.py`, `.env.example`):** Uses `CF_API_TOKEN` alone (the non-secret account endpoint is built in as `CF_ENDPOINT`, overridable via `API_ENDPOINT`), keeping Google AI Studio (`GEMINI_API_KEY`) and Groq (`GROQ_API_KEY`) as optional fallbacks with provider-specific default models when unset. Defaults are `@cf/google/gemma-4-26b-a4b-it` (primary) and `@cf/openai/gpt-oss-20b` (comparison).
 - **Adapter (`agent/models.py`):**
   - Clean `AssistantMessage.history_entry()` so `content: null` and extra null/reasoning keys (`refusal`, `annotations`, `audio`, `function_call`, `reasoning`, `reasoning_content`) are not echoed back on Turn 2 (fixing HTTP 400 on `@cf/openai/gpt-oss-20b`), while keeping `tool_calls` and `extra_content` (for Gemini `thought_signature` compatibility).
   - Pass `"max_tokens": 4096` in `complete()` so Cloudflare Workers AI does not truncate reasoning models at its 256-token default.
-- **UI & summary labels (`ui/app.py`, `evaluation/summarize.py`):** Updated the missing-key message in `ui/app.py` to mention `CF_API_TOKEN` and `CF_ACCOUNT_ID`, and made the quota reference line in `evaluation/summarize.py` provider-neutral.
+- **UI & summary labels (`ui/app.py`, `evaluation/summarize.py`):** Updated the missing-key message in `ui/app.py` to mention `CF_API_TOKEN`, and made the quota reference line in `evaluation/summarize.py` provider-neutral.
 - **Documentation (`docs/epic-2-agent/model-selection.md`):** Recorded Cloudflare Workers AI free-tier quotas (`300 RPM`, `10,000 Neurons/day`, checked `2026-12-22`), live tool-calling check results (`2026-12-24`), and filtered-out providers/models (Groq and Google AI Studio).
 
 ## Acceptance criteria (AC)
 
 - [x] `@cf/google/gemma-4-26b-a4b-it` and `@cf/openai/gpt-oss-20b` validate under `contracts.contract.Id` and schemas are regenerated with no unrelated drift.
-- [x] `Settings` routes `CF_API_TOKEN` + `CF_ACCOUNT_ID` to Cloudflare Workers AI, requires `CF_ACCOUNT_ID` (or `API_ENDPOINT`), and preserves Google AI Studio and Groq fallback defaults.
+- [x] `Settings` routes `CF_API_TOKEN` directly to Cloudflare Workers AI (with optional `API_ENDPOINT` override; no `CF_ACCOUNT_ID` required), and preserves Google AI Studio and Groq fallback defaults.
 - [x] `AssistantMessage.history_entry()` strips null/extra provider fields while preserving `tool_calls` and `extra_content`, and `complete()` sends `max_tokens: 4096`.
 - [x] Live tool-calling probe (`match_invoice` for `INV-2`) passes `1/1` on both `@cf/google/gemma-4-26b-a4b-it` and `@cf/openai/gpt-oss-20b`, recorded with dates in `docs/epic-2-agent/model-selection.md` with no `TODO(team)` placeholders left.
 

@@ -8,7 +8,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from contracts.contract import Id, ModelOption
 
 ROOT = Path(__file__).resolve().parents[1]
-CF_ENDPOINT_TEMPLATE = "https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1/chat/completions"
+CF_ENDPOINT = "https://api.cloudflare.com/client/v4/accounts/422faa6ba39f96e9c11d8b62ba4aba6f/ai/v1/chat/completions"
 CF_PRIMARY_MODEL: Id = "@cf/google/gemma-4-26b-a4b-it"
 CF_COMPARISON_MODEL: Id = "@cf/openai/gpt-oss-20b"
 GEMINI_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
@@ -26,7 +26,6 @@ class Settings(BaseSettings):
     )
 
     cf_api_token: SecretStr | None = None
-    cf_account_id: str | None = None
     gemini_api_key: SecretStr | None = None
     groq_api_key: SecretStr | None = None
     api_endpoint: str | None = None
@@ -79,20 +78,13 @@ class Settings(BaseSettings):
     def active_endpoint(self) -> str:
         if self.api_endpoint and self.api_endpoint.strip():
             return self.api_endpoint.strip()
-        acct = self.cf_account_id.strip() if self.cf_account_id else ""
         if self._clean_secret(self.cf_api_token):
-            if not acct:
-                raise ValueError(
-                    "יש להגדיר CF_ACCOUNT_ID (או API_ENDPOINT) יחד עם CF_API_TOKEN בקובץ .env או ב־Secrets של הפריסה."
-                )
-            return CF_ENDPOINT_TEMPLATE.format(account_id=acct)
+            return CF_ENDPOINT
         if self._clean_secret(self.gemini_api_key):
             return GEMINI_ENDPOINT
         if self._clean_secret(self.groq_api_key):
             return GROQ_ENDPOINT
-        if acct:
-            return CF_ENDPOINT_TEMPLATE.format(account_id=acct)
-        return GEMINI_ENDPOINT
+        return CF_ENDPOINT
 
     def live_key(self) -> str:
         cf_token = self._clean_secret(self.cf_api_token)
@@ -105,5 +97,5 @@ class Settings(BaseSettings):
         if groq:
             return groq
         raise ValueError(
-            "יש להגדיר CF_API_TOKEN ו־CF_ACCOUNT_ID (או GEMINI_API_KEY / GROQ_API_KEY) בקובץ .env או ב־Secrets של הפריסה."
+            "יש להגדיר CF_API_TOKEN (או GEMINI_API_KEY / GROQ_API_KEY) בקובץ .env או ב־Secrets של הפריסה."
         )

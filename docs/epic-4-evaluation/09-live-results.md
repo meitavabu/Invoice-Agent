@@ -4,7 +4,7 @@ Epic 4 · Evaluation & Delivery · Owner: Team Member 4 (`@OhadRosenson`).
 
 ## Scope
 
-Run the official 46-case live evaluation on the two Cloudflare Workers AI models at the exact same `main` commit (`266a623`), without editing `evaluation/cases.json` or `agent/prompts.py`, and publish the JSONL logs, comparison artifacts, and failure analysis.
+Run the official 46-case live evaluation on the two Cloudflare Workers AI models at the exact same `main` commit ([`266a623`](https://github.com/meitavabu/Invoice-Agent/commit/266a623a1d238ff16be15b6ff4df6adc3cc7a36d), full SHA `266a623a1d238ff16be15b6ff4df6adc3cc7a36d`), without editing `evaluation/cases.json` or `agent/prompts.py`, and publish the JSONL logs, comparison artifacts, and failure analysis.
 
 **Expected output and location:** `evaluation/results/gemma-4-26b-a4b-it.jsonl`, `evaluation/results/gpt-oss-20b.jsonl`, `evaluation/results/comparison.{md,json,svg}`, `evaluation/results/failures.md`, `evaluation/results/README.md`.
 

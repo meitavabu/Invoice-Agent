@@ -2,6 +2,7 @@
 
 Usage:
 ``uv run python -m evaluation.build_report [--input docs/report.md] [--output report.pdf]``
+``uv run python -m evaluation.build_report --lang he --input docs/report_he.md --output report_he.pdf``
 """
 from __future__ import annotations
 
@@ -17,6 +18,13 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_REPORT_MD = REPO_ROOT / "docs" / "report.md"
 DEFAULT_REPORT_PDF = REPO_ROOT / "report.pdf"
+DEFAULT_REPORT_HE_MD = REPO_ROOT / "docs" / "report_he.md"
+DEFAULT_REPORT_HE_PDF = REPO_ROOT / "report_he.pdf"
+
+_RTL_LANGS = frozenset({"he"})
+_HEBREW_RE = re.compile(r"[\u0590-\u05FF]")
+_STRONG_RE = re.compile(r"[A-Za-z\u0590-\u05FF]")
+_HEBREW_QUOTE_RE = re.compile(r'"([^"\n]*[\u0590-\u05FF][^"\n]*)"')
 
 _CODE_SPAN_RE = re.compile(r"`([^`]+)`")
 _BOLD_RE = re.compile(r"\*\*([^*]+)\*\*")
@@ -27,26 +35,26 @@ _PDF_PAGE_RE = re.compile(rb"/Type\s*/Page(?!s\b)")
 _PRINT_CSS = """
 @page {
   size: A4;
-  margin: 11mm 13mm;
+  margin: 9.5mm 12mm;
 }
 body {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
-  font-size: 8.8pt;
-  line-height: 1.33;
+  font-size: 8.5pt;
+  line-height: 1.29;
   color: #1f2328;
   margin: 0;
   padding: 0;
 }
 h1 {
-  font-size: 15pt;
-  margin: 0 0 8px 0;
+  font-size: 14.5pt;
+  margin: 0 0 6px 0;
   padding-bottom: 4px;
   border-bottom: 2px solid #1f6feb;
   color: #0d1117;
 }
 h2 {
-  font-size: 11.2pt;
-  margin: 11px 0 4px 0;
+  font-size: 10.8pt;
+  margin: 8px 0 3px 0;
   color: #1f6feb;
   page-break-after: avoid;
 }
@@ -56,14 +64,14 @@ h3 {
   page-break-after: avoid;
 }
 p {
-  margin: 4px 0 6px 0;
+  margin: 3px 0 4.5px 0;
 }
 ul, ol {
-  margin: 3px 0 6px 0;
+  margin: 2px 0 4.5px 0;
   padding-left: 18px;
 }
 li {
-  margin-bottom: 3px;
+  margin-bottom: 2px;
 }
 code {
   font-family: Consolas, "Courier New", monospace;
@@ -91,13 +99,13 @@ pre code {
 table {
   width: 100%;
   border-collapse: collapse;
-  margin: 5px 0 8px 0;
-  font-size: 8.2pt;
+  margin: 4px 0 6px 0;
+  font-size: 8pt;
   page-break-inside: avoid;
 }
 th, td {
   border: 1px solid #d0d7de;
-  padding: 4px 6px;
+  padding: 3px 5px;
   text-align: left;
   vertical-align: top;
 }
@@ -109,15 +117,86 @@ a {
   color: #0969da;
   text-decoration: none;
 }
+code, bdi {
+  unicode-bidi: isolate;
+}
+pre {
+  direction: ltr;
+  text-align: left;
+}
+.flow {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 4px 0 5px 0;
+  font-size: 7.5pt;
+  page-break-inside: avoid;
+}
+.flow-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.flow .box {
+  white-space: nowrap;
+  border: 1px solid #d0d7de;
+  border-radius: 4px;
+  background: #f6f8fa;
+  padding: 2px 5px;
+}
+.flow .box.model {
+  border-color: #1f6feb;
+}
+.flow .box.data {
+  background: #fff8c5;
+}
+.flow .arrow {
+  color: #57606a;
+  white-space: nowrap;
+}
+.flow .note {
+  color: #57606a;
+  font-size: 7.3pt;
+}
+html[dir="rtl"] body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, "Noto Sans Hebrew", sans-serif;
+  font-size: 8.6pt;
+}
+html[dir="rtl"] ul,
+html[dir="rtl"] ol {
+  padding-left: 0;
+  padding-right: 18px;
+}
+html[dir="rtl"] th,
+html[dir="rtl"] td {
+  text-align: right;
+}
 """
 
 
-def _render_inline(text: str) -> str:
+def text_direction(text: str) -> str:
+    """Return 'rtl' when the first strong (Latin or Hebrew) letter of text is Hebrew, else 'ltr'."""
+    match = _STRONG_RE.search(text)
+    return "rtl" if match and _HEBREW_RE.match(match.group(0)) else "ltr"
+
+
+def _render_inline(text: str, rtl: bool = False) -> str:
     tokens: list[str] = []
 
     def _stash_code(match: re.Match[str]) -> str:
         idx = len(tokens)
-        tokens.append(f"<code>{html.escape(match.group(1))}</code>")
+        content = match.group(1)
+        span_dir = text_direction(content)
+        doc_dir = "rtl" if rtl else "ltr"
+        # Isolate each span with its own direction so Hebrew quotes stay in order inside
+        # English prose and identifiers stay intact inside Hebrew prose.
+        dir_attr = f' dir="{span_dir}"' if span_dir != doc_dir else ""
+        tokens.append(f"<code{dir_attr}>{html.escape(content)}</code>")
+        return f"\x00TOKEN{idx}\x00"
+
+    def _stash_hebrew_quote(match: re.Match[str]) -> str:
+        idx = len(tokens)
+        tokens.append(f'"<bdi dir="rtl">{html.escape(match.group(1))}</bdi>"')
         return f"\x00TOKEN{idx}\x00"
 
     def _stash_link(match: re.Match[str]) -> str:
@@ -129,6 +208,9 @@ def _render_inline(text: str) -> str:
 
     protected = _CODE_SPAN_RE.sub(_stash_code, text)
     protected = _LINK_RE.sub(_stash_link, protected)
+    if not rtl:
+        # Hebrew quoted inside English prose: isolate it so its words keep their order.
+        protected = _HEBREW_QUOTE_RE.sub(_stash_hebrew_quote, protected)
     escaped = html.escape(protected)
     escaped = _BOLD_RE.sub(r"<strong>\1</strong>", escaped)
     for idx in range(len(tokens) - 1, -1, -1):
@@ -150,8 +232,22 @@ def _is_table_separator(line: str) -> bool:
     return bool(cells) and all(re.fullmatch(r":?-{3,}:?", c) for c in cells)
 
 
-def markdown_to_html(md_text: str, title: str = "Invoice Agent Technical Report") -> str:
-    """Convert Markdown prose, lists, tables, and fenced code blocks into standalone HTML."""
+def _cell_attrs(cell: str, rtl: bool) -> str:
+    # In a right-to-left table, a cell without Hebrew (numbers, model IDs) reads left to right.
+    return ' dir="ltr"' if rtl and not _HEBREW_RE.search(cell) else ""
+
+
+def markdown_to_html(
+    md_text: str,
+    title: str = "Invoice Agent Technical Report",
+    lang: str = "en",
+) -> str:
+    """Convert Markdown prose, lists, tables, and fenced code blocks into standalone HTML.
+
+    A fenced block tagged ``html`` is copied verbatim (used for the architecture diagram).
+    ``lang="he"`` sets a right-to-left document.
+    """
+    rtl = lang in _RTL_LANGS
     lines = md_text.splitlines()
     out: list[str] = []
     i = 0
@@ -166,20 +262,24 @@ def markdown_to_html(md_text: str, title: str = "Invoice Agent Technical Report"
             continue
 
         if stripped.startswith("```"):
+            raw_html = stripped[3:].strip() == "html"
             code_lines: list[str] = []
             i += 1
             while i < n and not lines[i].strip().startswith("```"):
-                code_lines.append(html.escape(lines[i]))
+                code_lines.append(lines[i] if raw_html else html.escape(lines[i]))
                 i += 1
             i += 1
-            out.append("<pre><code>" + "\n".join(code_lines) + "</code></pre>")
+            if raw_html:
+                out.append("\n".join(code_lines))
+            else:
+                out.append("<pre><code>" + "\n".join(code_lines) + "</code></pre>")
             continue
 
         if stripped.startswith("#"):
             level = len(stripped) - len(stripped.lstrip("#"))
             level = min(max(level, 1), 6)
             heading_text = stripped[level:].strip()
-            out.append(f"<h{level}>{_render_inline(heading_text)}</h{level}>")
+            out.append(f"<h{level}>{_render_inline(heading_text, rtl)}</h{level}>")
             i += 1
             continue
 
@@ -196,11 +296,11 @@ def markdown_to_html(md_text: str, title: str = "Invoice Agent Technical Report"
                 rows.append(_split_table_row(lines[i]))
                 i += 1
             out.append("<table><thead><tr>")
-            out.extend(f"<th>{_render_inline(h)}</th>" for h in headers)
+            out.extend(f"<th{_cell_attrs(h, rtl)}>{_render_inline(h, rtl)}</th>" for h in headers)
             out.append("</tr></thead><tbody>")
             for row in rows:
                 out.append("<tr>")
-                out.extend(f"<td>{_render_inline(cell)}</td>" for cell in row)
+                out.extend(f"<td{_cell_attrs(cell, rtl)}>{_render_inline(cell, rtl)}</td>" for cell in row)
                 out.append("</tr>")
             out.append("</tbody></table>")
             continue
@@ -209,7 +309,7 @@ def markdown_to_html(md_text: str, title: str = "Invoice Agent Technical Report"
             out.append("<ul>")
             while i < n and (lines[i].strip().startswith("- ") or lines[i].strip().startswith("* ")):
                 item = lines[i].strip()[2:].strip()
-                out.append(f"<li>{_render_inline(item)}</li>")
+                out.append(f"<li>{_render_inline(item, rtl)}</li>")
                 i += 1
             out.append("</ul>")
             continue
@@ -220,7 +320,7 @@ def markdown_to_html(md_text: str, title: str = "Invoice Agent Technical Report"
                 match = _ORDERED_RE.match(lines[i].strip())
                 if not match:
                     break
-                out.append(f"<li>{_render_inline(match.group(2).strip())}</li>")
+                out.append(f"<li>{_render_inline(match.group(2).strip(), rtl)}</li>")
                 i += 1
             out.append("</ol>")
             continue
@@ -240,12 +340,13 @@ def markdown_to_html(md_text: str, title: str = "Invoice Agent Technical Report"
                 break
             para_lines.append(cur)
             i += 1
-        out.append(f"<p>{_render_inline(' '.join(para_lines))}</p>")
+        out.append(f"<p>{_render_inline(' '.join(para_lines), rtl)}</p>")
 
     body = "\n".join(out)
+    direction = "rtl" if rtl else "ltr"
     return (
         "<!DOCTYPE html>\n"
-        '<html lang="en">\n<head>\n<meta charset="utf-8" />\n'
+        f'<html lang="{html.escape(lang)}" dir="{direction}">\n<head>\n<meta charset="utf-8" />\n'
         f"<title>{html.escape(title)}</title>\n"
         f"<style>{_PRINT_CSS}</style>\n</head>\n<body>\n{body}\n</body>\n</html>\n"
     )
@@ -279,10 +380,12 @@ def find_headless_browser() -> Path:
 def build_report_pdf(
     md_path: Path = DEFAULT_REPORT_MD,
     pdf_path: Path = DEFAULT_REPORT_PDF,
+    lang: str = "en",
 ) -> tuple[Path, int]:
     """Render md_path to pdf_path via headless Chromium/Edge and return (path, page_count)."""
     md_text = md_path.read_text(encoding="utf-8")
-    html_doc = markdown_to_html(md_text)
+    title = "Invoice Agent — דוח פרויקט" if lang == "he" else "Invoice Agent Technical Report"
+    html_doc = markdown_to_html(md_text, title=title, lang=lang)
     browser = find_headless_browser()
     pdf_path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -320,11 +423,15 @@ def build_report_pdf(
 def main(argv: Sequence[str] | None = None) -> int:
     """CLI entry point to regenerate report.pdf from docs/report.md."""
     parser = argparse.ArgumentParser(description="Build report.pdf from Markdown.")
-    parser.add_argument("--input", type=Path, default=DEFAULT_REPORT_MD, help="Input Markdown file.")
-    parser.add_argument("--output", type=Path, default=DEFAULT_REPORT_PDF, help="Output PDF path.")
+    parser.add_argument("--lang", choices=("en", "he"), default="en", help="Report language.")
+    parser.add_argument("--input", type=Path, default=None, help="Input Markdown file.")
+    parser.add_argument("--output", type=Path, default=None, help="Output PDF path.")
     args = parser.parse_args(argv)
 
-    out_path, pages = build_report_pdf(args.input, args.output)
+    hebrew = args.lang == "he"
+    md_path = args.input or (DEFAULT_REPORT_HE_MD if hebrew else DEFAULT_REPORT_MD)
+    pdf_path = args.output or (DEFAULT_REPORT_HE_PDF if hebrew else DEFAULT_REPORT_PDF)
+    out_path, pages = build_report_pdf(md_path, pdf_path, lang=args.lang)
     print(f"Generated {out_path} ({pages} pages).")
     return 0
 

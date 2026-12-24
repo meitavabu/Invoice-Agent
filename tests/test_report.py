@@ -54,6 +54,36 @@ class ReportDeliverablesTests(unittest.TestCase):
         self.assertIn('<a href="https://example.com?x=1&amp;y=2"><code>code</code></a>', rendered)
         self.assertNotIn("&amp;amp;", rendered)
 
+    def test_markdown_to_html_isolates_hebrew_and_rtl_layout(self) -> None:
+        he_sample = "## 1. כותרת\n\n| קריטריון | w |\n|---|---|\n| דיוק | 0.45 |\n\nקריאה ל־`match_invoice`.\n"
+        rendered_he = markdown_to_html(he_sample, title="HE", lang="he")
+        self.assertIn('lang="he" dir="rtl"', rendered_he)
+        self.assertIn('<code dir="ltr">match_invoice</code>', rendered_he)
+        self.assertIn('<th dir="ltr">w</th>', rendered_he)
+        self.assertIn('<td dir="ltr">0.45</td>', rendered_he)
+
+        en_sample = 'Ask "בדוק את 3" here.\n'
+        rendered_en = markdown_to_html(en_sample, title="EN")
+        self.assertIn('"<bdi dir="rtl">בדוק את 3</bdi>"', rendered_en)
+
+    def test_hebrew_report_files_exist_and_pdf_has_two_to_three_pages(self) -> None:
+        he_md_path = ROOT / "docs" / "report_he.md"
+        he_pdf_path = ROOT / "report_he.pdf"
+        self.assertTrue(he_md_path.exists())
+        self.assertTrue(he_pdf_path.exists())
+        self.assertTrue(he_pdf_path.read_bytes().startswith(b"%PDF-"))
+
+        pages = count_pdf_pages(he_pdf_path)
+        self.assertGreaterEqual(pages, 2)
+        self.assertLessEqual(pages, 3)
+
+        text = he_md_path.read_text(encoding="utf-8")
+        for token in (
+            "## 1.", "## 2.", "## 3.", "## 4.", "## 5.",
+            "@cf/google/gemma-4-26b-a4b-it", "@cf/openai/gpt-oss-20b",
+        ):
+            self.assertIn(token, text, f"Missing required Hebrew report token: {token}")
+
     def test_readme_documents_setup_verification_and_evaluation_commands(self) -> None:
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         for cmd in (

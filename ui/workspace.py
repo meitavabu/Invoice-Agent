@@ -50,10 +50,10 @@ SAMPLE_QUESTIONS: tuple[str, ...] = (
 
 # Sample questions for the live dataset: one of each kind of task the agent handles.
 LIVE_SAMPLE_QUESTIONS: tuple[str, ...] = (
-    "בדוק את INV-003",
+    "בדוק את חשבונית 3",
     "אילו חשבוניות של Delta חסומות, ולמה?",
     "יש חשבוניות כפולות?",
-    "תאשר את INV-001",
+    "תאשר את חשבונית 1",
     "למה הספק העלה מחירים?",
 )
 

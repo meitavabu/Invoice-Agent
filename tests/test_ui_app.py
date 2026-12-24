@@ -267,6 +267,38 @@ class WorkspaceAppTests(unittest.TestCase):
             at = _ask(at, "בדוק את INV-001")
             self.assertEqual("בדוק את INV-001", scripted.user_messages[-1])
 
+    def test_selected_row_bar_checks_in_one_click_and_clears(self) -> None:
+        with TemporaryDirectory() as tmp_dir:
+            app, scripted = _live_app(tmp_dir, [
+                AssistantMessage(role="assistant", tool_calls=[_call("c1", "match_invoice", '{"inv_id":"7"}')]),
+                AssistantMessage(role="assistant", content="אין הזמנת רכש.\n[answered recommend=hold]"),
+            ])
+            at = _run(app)
+            self.assertEqual([], [b for b in at.button if b.label == "בדוק אותה"])
+            at.session_state["workspace_state"].selected_inv_id = "INV-007"
+            at = at.run()
+            self.assertIn("INV-007", _html(at))
+            self.assertIn("אין הזמנה", _html(at))
+            at = _button(at, "בדוק אותה").click().run()
+            self.assertEqual("בדוק את INV-007", scripted.user_messages[0])
+            answer = at.session_state["workspace_state"].messages[-1].answer
+            self.assertEqual("INV-007", answer.trace[0].args.inv_id)   # "7" was resolved
+            at = _button(at, "נקה בחירה").click().run()
+            self.assertIsNone(at.session_state["workspace_state"].selected_inv_id)
+
+    def test_number_only_question_is_understood(self) -> None:
+        with TemporaryDirectory() as tmp_dir:
+            app, scripted = _live_app(tmp_dir, [
+                AssistantMessage(role="assistant", tool_calls=[_call("c1", "match_invoice", '{"inv_id":"2"}')]),
+                AssistantMessage(role="assistant", content="כמות חורגת.\n[answered recommend=hold]"),
+            ])
+            at = _run(app)
+            at.session_state["workspace_state"].selected_inv_id = "INV-010"
+            at = _ask(at, "בבקשה תבדוק את 2")
+            self.assertEqual("בבקשה תבדוק את 2", scripted.user_messages[0])  # selection not mixed in
+            self.assertIn("GR-002", _html(at))
+            self.assertIn("+20 (+25%)", _html(at))
+
     def test_rate_limit_shows_a_hebrew_message_and_no_traceback(self) -> None:
         from agent.models import ProviderError
         from contracts.contract import Fault

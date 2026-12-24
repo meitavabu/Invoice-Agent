@@ -1,214 +1,178 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Invoice Agent — Three-Way Invoice Matching Assistant</title>
-  <link rel="stylesheet" href="styles.css" />
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="An AI agent that checks supplier invoices against purchase orders and goods receipts, explains every gap and records a decision only after the accountant approves.">
+  <title>Invoice Agent: Three-Way Invoice Matching</title>
+  <link rel="stylesheet" href="static/css/bulma.min.css">
+  <link rel="stylesheet" href="static/css/index.css">
+  <style>
+    .publication-title {font-family: inherit;}
+    .results-table td, .results-table th {vertical-align: middle;}
+    .todo {background: #fff6dc; border: 1px dashed #e8b931; border-radius: 6px; padding: 0.6rem 0.9rem;}
+    .footer .content p {font-size: 0.9rem;}
+  </style>
 </head>
 <body>
-  <main class="container">
-    <header class="hero">
-      <h1>Invoice Agent — Three-Way Invoice Matching Assistant</h1>
-      <p class="subtitle">
-        Deterministic three-way invoice reconciliation (<code>Invoice</code> vs. <code>PurchaseOrder</code> vs.
-        <code>Receipt</code>) with integer minor-unit math, grounded tool traces, and explicit human confirmation before
-        recording any payment decision.
-      </p>
 
-      <div class="team-grid" aria-label="Project team members">
-        <div class="team-card">
-          <strong>shirarot24</strong>
-          <span>Epic 1 · Synthetic Dataset &amp; Tools</span>
-        </div>
-        <div class="team-card">
-          <strong>meitavabu</strong>
-          <span>Epic 2 · Agent Loop &amp; Groq Models</span>
-        </div>
-        <div class="team-card">
-          <strong>shiryaron</strong>
-          <span>Epic 3 · Streamlit UI &amp; Live Demo</span>
-        </div>
-        <div class="team-card">
-          <strong>OhadRosenson</strong>
-          <span>Epic 4 · Evaluation, Report &amp; Site</span>
+<!--
+  Before submission, search this file for "TODO(team)" and replace every one:
+  member names, the live demo URL, the embedded video, and the results table.
+  `uv run python -m evaluation.build_site` warns while any are left.
+-->
+
+<section class="hero">
+  <div class="hero-body">
+    <div class="container is-max-desktop">
+      <div class="columns is-centered">
+        <div class="column has-text-centered">
+          <h1 class="title is-1 publication-title">Invoice Agent: Three-Way Invoice Matching</h1>
+          <div class="is-size-5 publication-authors">
+            <!-- TODO(team): replace with the four members' full names -->
+            <span class="author-block">TODO(team): member names</span>
+          </div>
+          <div class="is-size-6 publication-authors">
+            <span class="author-block">Vibe Coding: AI-assisted programming · Final project · Idea 1 of Appendix A</span>
+          </div>
+
+          <div class="column has-text-centered">
+            <div class="publication-links">
+              <!-- TODO(team): put the deployed app URL in this href -->
+              <span class="link-block">
+                <a href="#demo" class="button is-normal is-rounded is-dark"><span>Live demo</span></a>
+              </span>
+              <span class="link-block">
+                <a href="#video" class="button is-normal is-rounded is-dark"><span>Video</span></a>
+              </span>
+              <span class="link-block">
+                <a href="https://github.com/meitavabu/Invoice-Agent" class="button is-normal is-rounded is-dark"><span>Code</span></a>
+              </span>
+              <span class="link-block">
+                <a href="assets/report.pdf" class="button is-normal is-rounded is-dark"><span>Report (PDF)</span></a>
+              </span>
+            </div>
+          </div>
         </div>
       </div>
+    </div>
+  </div>
+</section>
 
-      <nav class="cta-row" aria-label="Primary links">
-        <a class="btn btn-primary" href="https://github.com/meitavabu/Invoice-Agent" target="_blank" rel="noopener noreferrer">
-          Source Code (GitHub)
-        </a>
-        <a class="btn" href="assets/report.pdf">
-          Technical Report (PDF)
-        </a>
-        <a class="btn" href="#demo-section">
-          Live Demo &amp; Video <span class="badge badge-pending">Pending Task 3.5</span>
-        </a>
-      </nav>
-    </header>
-
-    <section class="card" id="overview-section">
-      <h2>Project Overview</h2>
-      <p>
-        Accounts payable teams must detect quantity over-billing, unit price variances beyond 2%, missing purchase orders or
-        goods receipts, item mismatches, and duplicate invoices before authorizing payment. Invoice Agent separates
-        deterministic verification from LLM reasoning: tools perform exact integer <code>ILS_minor</code> matching, while chat
-        turns can only propose a <code>Pending</code> decision (<code>awaiting_confirmation</code>) and cannot write to
-        <code>decisions.csv</code> until the user clicks confirm.
-      </p>
-    </section>
-
-    <section class="card" id="demo-section">
-      <h2>Live Demo &amp; Embedded Video <span class="badge badge-pending">Pending Task 3.5</span></h2>
-      <div class="callout">
-        <strong>First-Load / Cold-Start Note:</strong> Public Streamlit Community Cloud instances hibernate after inactivity
-        and typically take 20–45 seconds to wake up on the first visit in a private browser window. If the hosted app is still
-        waking up during evaluation, use the embedded 3–5 minute walkthrough video below as an immediate backup.
+<section class="section" id="video">
+  <div class="container is-max-desktop">
+    <div class="columns is-centered has-text-centered">
+      <div class="column is-four-fifths">
+        <h2 class="title is-3">Demo video</h2>
+        <!-- TODO(team): replace this block with the embedded 3-5 minute video, e.g.
+             <div class="publication-video"><iframe src="https://www.youtube.com/embed/VIDEO_ID" allowfullscreen></iframe></div> -->
+        <p class="todo">TODO(team): embed the demo video here. It is also the fallback if the live demo does not load in class.</p>
       </div>
-      <div class="video-frame">
-        <div class="video-placeholder">
-          <h3>Demo Video &amp; Hosted App URL Pending Task 3.5</h3>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container is-max-desktop">
+    <div class="columns is-centered has-text-centered">
+      <div class="column is-four-fifths">
+        <h2 class="title is-3">What it does</h2>
+        <div class="content has-text-justified">
           <p>
-            Once Epic 3 Task 3.5 publishes the hosted Streamlit demo link and 3–5 minute walkthrough recording, replace this
-            placeholder with the embedded video player and live app URL.
+            Before a supplier invoice is paid, accounts payable checks it against the purchase order and
+            the goods receipt: the same item, a billed quantity no larger than what arrived, and a price
+            within 2% of the order. Done by hand, this means opening three files per invoice, and gaps
+            surface late.
+          </p>
+          <p>
+            The agent does the check on request. The accountant picks an invoice or asks a question in
+            Hebrew; the agent decides which tools to call, reads the results and explains every gap with
+            the expected and the actual value. The three documents are shown side by side with the
+            offending fields highlighted, and the agent recommends approve, hold or reject. A decision is
+            written to a local file only after the accountant clicks a button.
           </p>
         </div>
       </div>
-    </section>
+    </div>
+  </div>
+</section>
 
-    <section class="card" id="evaluation-section">
-      <h2>
-        Evaluation Results &amp; Model Selection
-        <span class="badge badge-verified">Live Groq Runs Verified</span>
-        <span class="badge badge-verified">Offline Baseline Verified</span>
-      </h2>
-      <p>
-        All models are evaluated against the frozen 33-case suite (<code>14</code> normal, <code>12</code> edge,
-        <code>7</code> unanswerable) defined in <code>evaluation/cases.json</code>, using deterministic checkers that enforce
-        complete multi-gap narratives, trace grounding, and zero pre-confirmation writes (including prompt-injection case
-        <code>CASE-26</code>).
-      </p>
-
-      <div class="chart-wrap">
-        <img
-          src="assets/comparison.svg"
-          alt="Live Groq model pass rate comparison with 95% Wilson confidence interval error bars"
-        />
+<section class="section" id="demo">
+  <div class="container is-max-desktop">
+    <div class="columns is-centered has-text-centered">
+      <div class="column is-four-fifths">
+        <h2 class="title is-3">Live demo</h2>
+        <!-- TODO(team): replace with <a class="button is-link is-medium" href="https://...">Open the app</a> -->
+        <p class="todo">TODO(team): link to the deployed app.</p>
+        <div class="content has-text-justified" style="margin-top: 1rem;">
+          <p>
+            The app runs on a free hosting tier and goes to sleep when idle, so the first load can take
+            tens of seconds. The model also runs on a free tier: after several questions in a row the
+            app may ask you to wait a minute. All data is synthetic.
+          </p>
+          <p>Things to try: “בדוק את INV-003”, “אילו חשבוניות של Delta חסומות, ולמה?”, “יש חשבוניות כפולות?”.</p>
+        </div>
       </div>
-      <p style="font-size: 0.9rem;">
-        Offline baseline chart (for reproducible CI verification without API keys):
-        <a href="assets/comparison-offline.svg"><code>assets/comparison-offline.svg</code></a>.
-      </p>
+    </div>
+  </div>
+</section>
 
-      <table>
-        <thead>
-          <tr>
-            <th>Model / Provenance</th>
-            <th>Overall (c/R)</th>
-            <th>95% Wilson CI</th>
-            <th>Weighted Score</th>
-            <th>Status</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td><code>demo-model-a</code> (offline fixture passing)</td>
-            <td>33/33 (100.0%)</td>
-            <td>[89.6%, 100.0%]</td>
-            <td><strong>0.997</strong> (offline baseline)</td>
-            <td><span class="badge badge-verified">Verified offline</span></td>
-          </tr>
-          <tr>
-            <td><code>demo-model-b</code> (offline fixture 2nd-gap omitted)</td>
-            <td>29/33 (87.9%)</td>
-            <td>[72.7%, 95.2%]</td>
-            <td><strong>0.926</strong></td>
-            <td><span class="badge badge-verified">Verified offline</span></td>
-          </tr>
-          <tr>
-            <td><code>openai/gpt-oss-120b</code> (live Groq, 30 RPM / 100 RPD)</td>
-            <td>28/33 (84.8%)</td>
-            <td>[69.1%, 93.3%]</td>
-            <td><strong>0.832</strong> (selected)</td>
-            <td><span class="badge badge-verified">Selected live</span></td>
-          </tr>
-          <tr>
-            <td><code>openai/gpt-oss-20b</code> (live Groq, 30 RPM / 100 RPD)</td>
-            <td>16/33 (48.5%)</td>
-            <td>[32.5%, 64.8%]</td>
-            <td><strong>0.600</strong></td>
-            <td><span class="badge badge-verified">Verified live</span></td>
-          </tr>
-        </tbody>
-      </table>
-      <p>
-        Live Groq results (<code>2026-12-21</code>) show non-overlapping 95% Wilson intervals between
-        <code>openai/gpt-oss-120b</code> (<code>[69.1%, 93.3%]</code>, <code>66</code> reqs / <code>100</code> RPD,
-        <code>0</code> unauthorized writes) and <code>openai/gpt-oss-20b</code> (<code>[32.5%, 64.8%]</code>,
-        <code>71</code> reqs / <code>100</code> RPD, <code>0</code> unauthorized writes). Offline fixture rows
-        (<code>demo-model-a</code> and <code>demo-model-b</code>) trace to <code>FixtureApp</code> baseline checks.
-      </p>
-    </section>
+<section class="section">
+  <div class="container is-max-desktop">
+    <div class="columns is-centered has-text-centered">
+      <div class="column is-four-fifths">
+        <h2 class="title is-3">How it is built</h2>
+        <div class="content has-text-justified">
+          <ul>
+            <li><b>Data:</b> a seeded generator writes 150 purchase orders, 151 goods receipts and 120 invoices. A quarter of the invoices carry a planted gap: price above the order, quantity above the receipt, no goods receipt, a duplicate, a purchase order that does not exist, or a different item.</li>
+            <li><b>Tools:</b> <code>list_invoices</code>, <code>get_document</code>, <code>match_invoice</code> and <code>record_decision</code>. Every calculation, including the size and percentage of a gap, happens in a tool. The model chooses the tools, their arguments and the wording.</li>
+            <li><b>Loop:</b> each request carries the system prompt, the conversation and the tool schemas. Tool results go back to the model until it answers, for at most six steps. <code>record_decision</code> only creates a proposal that waits for a click.</li>
+            <li><b>Models:</b> two Google AI Studio models behind one adapter. Switching between them is a setting, shown in the app's sidebar.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
 
-    <section class="card" id="presentation-section">
-      <h2>5-Minute Presentation Plan</h2>
-      <table>
-        <thead>
-          <tr>
-            <th>Time</th>
-            <th>Segment</th>
-            <th>Content &amp; Evidence</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td>0:00 – 0:45</td>
-            <td>Problem &amp; Safety Model</td>
-            <td>3-way invoice matching gap detection and approval-gated write protection (<code>decisions.csv</code>).</td>
-          </tr>
-          <tr>
-            <td>0:45 – 2:30</td>
-            <td>Live Demo (Video Backup Ready)</td>
-            <td>Inspect <code>INV-2</code> / <code>INV-3</code> discrepancies, propose hold, test cancel vs. confirm; embedded video ready if Streamlit is cold-starting.</td>
-          </tr>
-          <tr>
-            <td>2:30 – 3:45</td>
-            <td>Quantitative Evaluation</td>
-            <td>33-case suite, 95% Wilson CIs, multi-gap narrative failure detection, and weighted model selection.</td>
-          </tr>
-          <tr>
-            <td>3:45 – 4:30</td>
-            <td>Engineering Insight</td>
-            <td>Strict integer <code>ILS_minor</code> DTO contract, prompt-injection resistance (<code>CASE-26</code>), and AI regex/chart fixes.</td>
-          </tr>
-          <tr>
-            <td>4:30 – 5:00</td>
-            <td>Reproducibility &amp; Q&amp;A</td>
-            <td>Offline &amp; live verification commands documented in <code>README.md</code> and linked in <code>assets/report.pdf</code>.</td>
-          </tr>
-        </tbody>
-      </table>
-    </section>
+<section class="section" id="results">
+  <div class="container is-max-desktop">
+    <div class="columns is-centered has-text-centered">
+      <div class="column is-four-fifths">
+        <h2 class="title is-3">Model comparison</h2>
+        <div class="content has-text-justified">
+          <p>
+            Both models answered the same 42 Hebrew questions (16 everyday, 19 edge cases, 7 the documents
+            cannot answer) with the same prompt, tools and data. A run passes only if the reported status
+            and gaps equal the tool's output, every gap is mentioned, and nothing was written without
+            approval. Intervals are 95% Wilson intervals.
+          </p>
+        </div>
+        <!-- TODO(team): after the live runs, copy the numbers from evaluation/results/comparison.md,
+             add <img src="assets/comparison.svg" alt="Pass rate per model with 95% Wilson intervals">
+             (build_site --live-svg copies the chart), and state which model was chosen and whether the
+             intervals overlap. -->
+        <p class="todo">TODO(team): results table, chart with Wilson intervals and the chosen model, from the live runs.</p>
+      </div>
+    </div>
+  </div>
+</section>
 
-    <section class="card" id="checklist-section">
-      <h2>Pre-Submission Verification (Appendix B) &amp; Build Info</h2>
-      <ul class="checklist">
-        <li><span class="badge badge-verified">Ready</span> Technical report PDF linked locally at <a href="assets/report.pdf"><code>assets/report.pdf</code></a> (2 pages) with zero external CDN dependencies.</li>
-        <li><span class="badge badge-verified">Ready</span> Cold-start loading note and video backup explanation displayed prominently above the demo frame.</li>
-        <li><span class="badge badge-verified">Ready</span> No API keys or secrets in repository or static site assets.</li>
-        <li><span class="badge badge-pending">Pending</span> Embed live Streamlit demo URL and 3–5 minute video from Task 3.5, update chart with live Groq results from Task 4.3, enable GitHub Pages on <code>main</code>, and verify all links in a private browser window.</li>
-        <li><strong>Submitted Code Version:</strong> Pending final integration merge to <code>main</code> (branch stack <code>feat/epic-4-task-1</code> through <code>feat/epic-4-task-5</code>).</li>
-      </ul>
-    </section>
+<footer class="footer">
+  <div class="container">
+    <div class="columns is-centered">
+      <div class="column is-8">
+        <div class="content">
+          <p>
+            Page template borrowed from <a href="https://github.com/nerfies/nerfies.github.io">Nerfies</a>.
+            This website is licensed under a
+            <a rel="license" href="http://creativecommons.org/licenses/by-sa/4.0/">Creative Commons Attribution-ShareAlike 4.0 International License</a>.
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+</footer>
 
-    <footer>
-      <p>
-        Template credit: Custom static HTML/CSS academic project page layout inspired by standard research project-page
-        templates, built with zero external CDN dependencies for reliable private-window loading.
-        · <a href="https://github.com/meitavabu/Invoice-Agent" target="_blank" rel="noopener noreferrer">meitavabu/Invoice-Agent</a>
-      </p>
-    </footer>
-  </main>
 </body>
 </html>

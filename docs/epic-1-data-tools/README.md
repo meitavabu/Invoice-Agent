@@ -6,3 +6,4 @@
 - [1.4 · חיפוש ושליפת מסמכים](04-read-tools.md)
 - [1.5 · רישום החלטה](05-record.md)
 - [1.6 · חישוב סטיות בכלי וזיהוי שם ספק](06-deltas-and-supplier.md)
+- [1.7 · Final technical report and PDF](07-report-final.md)

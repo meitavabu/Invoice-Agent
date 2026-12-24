@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from html import escape
+import re
 from typing import Any
 
 from contracts.contract import (
@@ -352,6 +353,32 @@ def build_gap_summaries(matches: list[Match]) -> list[GapSummary]:
                 )
             )
     return summaries
+
+
+_HYPHEN_TRANSLATION = dict.fromkeys(map(ord, "\u2010\u2011\u2012\u2013\u2014\u2212\u05be"), "-")
+_INV_NUM_RE = re.compile(r"(?<![A-Za-z0-9])INV-0*(\d+)(?![A-Za-z0-9])", re.IGNORECASE)
+_EXACT_INV_NUM_RE = re.compile(r"^INV-0*(\d+)$", re.IGNORECASE)
+
+
+def filter_answer_rows(rows: list[Row], text: str, state: str = "answered") -> list[Row]:
+    """Narrow rows rendered under a reply to invoice IDs mentioned in the reply text.
+
+    Non-answered states render no table. When an answered reply names no matching
+    invoice IDs (e.g. a summary without individual IDs), all rows are returned.
+    """
+    if not rows or state != "answered":
+        return []
+    normalized = text.translate(_HYPHEN_TRANSLATION)
+    mentioned_nums = {int(match.group(1)) for match in _INV_NUM_RE.finditer(normalized)}
+    matched: list[Row] = []
+    for row in rows:
+        exact_num = _EXACT_INV_NUM_RE.match(row.inv_id)
+        if exact_num and int(exact_num.group(1)) in mentioned_nums:
+            matched.append(row)
+            continue
+        if re.search(rf"(?<![A-Za-z0-9]){re.escape(row.inv_id)}(?![A-Za-z0-9])", normalized, re.IGNORECASE):
+            matched.append(row)
+    return matched if matched else list(rows)
 
 
 def build_rows_table(

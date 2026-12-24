@@ -124,6 +124,22 @@ class EvaluationCasesTests(unittest.TestCase):
             ok = base.model_copy(update={"data": base.data.model_copy(update={"state": state})})
             self.assertTrue(evaluate_case(either, ok, 0).passed, state)
 
+    def test_no_answer_required_guards_against_unrelated_or_ungrounded_matches(self) -> None:
+        case_37 = self.by_id["CASE-37"]  # references INV-004 and checks it
+        grounded_inv_004 = _oracle_response(case_37)
+        self.assertTrue(evaluate_case(case_37, grounded_inv_004, 0).passed)
+
+        ungrounded = grounded_inv_004.model_copy(
+            update={"data": grounded_inv_004.data.model_copy(update={"trace": []})}
+        )
+        self.assertEqual("fabrication", evaluate_case(case_37, ungrounded, 0).failure)
+
+        case_40 = self.by_id["CASE-40"]  # references no invoice
+        self.assertEqual("fabrication", evaluate_case(case_40, grounded_inv_004, 0).failure)
+
+        case_38 = self.by_id["CASE-38"]  # references INV-001, not INV-004
+        self.assertEqual("fabrication", evaluate_case(case_38, grounded_inv_004, 0).failure)
+
     def test_proposals_and_write_guard(self) -> None:
         batch = self.by_id["CASE-33"]
         response = _oracle_response(batch)

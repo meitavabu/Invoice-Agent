@@ -489,6 +489,18 @@ def check_no_answer_required(
             "incorrect_answer",
             f"Expected state 'no_answer', got '{answer.state}'.",
         )
+    if not case.expected_matches and answer.matches:
+        if fab_err := _check_grounding(answer, check_matches=True):
+            return fab_err
+        allowed_inv_ids = {did for dt, did in expected_refs if dt == "invoice"}
+        if case.selected_inv_id:
+            allowed_inv_ids.add(case.selected_inv_id)
+        unrelated = [m.inv_id for m in answer.matches if m.inv_id not in allowed_inv_ids]
+        if unrelated:
+            return _fail(
+                "fabrication",
+                f"Returned unrelated match(es) {', '.join(unrelated)} for an unanswerable question.",
+            )
     if not answer.text.strip():
         return _fail("incorrect_answer", "No-answer explanation text is empty.")
 

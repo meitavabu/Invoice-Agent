@@ -1,4 +1,4 @@
-"""Single-request OpenAI-compatible model adapter (Google AI Studio default, Groq fallback)."""
+"""Single-request OpenAI-compatible model adapter (Cloudflare Workers AI default; Google AI Studio / Groq fallback)."""
 from collections.abc import Callable
 from typing import Any
 
@@ -9,6 +9,7 @@ from agent.settings import GEMINI_ENDPOINT, Settings
 from contracts.contract import Fault, ModelOption, Success
 
 ENDPOINT = GEMINI_ENDPOINT
+DEFAULT_MAX_TOKENS = 4096
 
 
 class FunctionCall(BaseModel):
@@ -33,13 +34,14 @@ class AssistantMessage(BaseModel):
     tool_calls: list[ToolCall] = Field(default_factory=list)
 
     def history_entry(self) -> dict:
-        message = self.model_dump()
-        if not self.tool_calls:
-            del message["tool_calls"]
-        else:
+        message: dict[str, Any] = {"role": self.role, "content": self.content or ""}
+        if self.tool_calls:
             message["tool_calls"] = [
                 tc.model_dump(exclude_none=True) for tc in self.tool_calls
             ]
+        extra = getattr(self, "extra_content", None)
+        if extra is not None:
+            message["extra_content"] = extra
         return message
 
 
@@ -155,7 +157,12 @@ def complete(settings: Settings, messages: list[dict], tools: list[dict], *,
     key = settings.live_key()
     endpoint = settings.active_endpoint()
     provider = settings.active_provider_name()
-    payload = {"model": model, "messages": messages, "temperature": 0}
+    payload = {
+        "model": model,
+        "messages": messages,
+        "temperature": 0,
+        "max_tokens": DEFAULT_MAX_TOKENS,
+    }
     if tools:
         payload.update(tools=tools, tool_choice="auto")
     post = client.post if client else httpx.post

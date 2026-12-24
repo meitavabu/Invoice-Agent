@@ -7,3 +7,4 @@
 - [2.5 · הצעה ואישור מפורש](05-approval.md)
 - [2.7 · לולאה אחת, פרומפט אחד ותור הצעות](07-single-loop.md)
 - [2.8 · הפניה למסמך לפי מספר](08-loose-ids.md)
+- [2.9 · Switch default provider to Cloudflare Workers AI](09-cloudflare-workers-ai.md)

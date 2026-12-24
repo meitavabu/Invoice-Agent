@@ -77,7 +77,9 @@ class SummarizeTests(unittest.TestCase):
             passed=False,
             failure="runtime_error",
         )
-        runs = [runtime_fail, *base_runs[1:]]  # 31 runs out of 33 planned cases (2 missing)
+        runs = [runtime_fail, *base_runs[1:]]  # 31 runs; the remaining planned cases are missing
+        planned = len(self.cases)
+        requests = 2 + sum(r.response.data.model_requests for r in base_runs[1:])
 
         summary = summarize_model(
             "demo-model-a",
@@ -85,16 +87,16 @@ class SummarizeTests(unittest.TestCase):
             runs,
             quota_daily_requests=1000,
         )
-        self.assertEqual(33, summary.total_planned)
+        self.assertEqual(planned, summary.total_planned)
         self.assertEqual(30, summary.passed)
-        self.assertAlmostEqual(30 / 33, summary.rate)
-        self.assertEqual(3, summary.failure_counts["runtime_error"])
-        self.assertEqual(32, summary.total_model_requests)
-        self.assertAlmostEqual(3.2, summary.daily_quota_pct)
+        self.assertAlmostEqual(30 / planned, summary.rate)
+        self.assertEqual(1 + planned - 31, summary.failure_counts["runtime_error"])
+        self.assertEqual(requests, summary.total_model_requests)
+        self.assertAlmostEqual(requests / 10, summary.daily_quota_pct)
         missing_flags = {f.case_id: f.missing_run for f in summary.failures}
         self.assertFalse(missing_flags[self.cases[0].case_id])
         self.assertTrue(missing_flags[self.cases[31].case_id])
-        self.assertTrue(missing_flags[self.cases[32].case_id])
+        self.assertTrue(missing_flags[self.cases[-1].case_id])
 
     def test_two_model_comparison_overlap_weighted_table_and_winner(self) -> None:
         runs_a = run_suite(
@@ -151,7 +153,7 @@ class SummarizeTests(unittest.TestCase):
         self.assertEqual(["demo-model-a", "demo-model-b"], report.overlap.compared_models)
 
         summary_b = next(m for m in report.models if m.model_id == "demo-model-b")
-        self.assertLess(summary_b.passed, 33)
+        self.assertLess(summary_b.passed, len(self.cases))
         self.assertIn("incorrect_answer", summary_b.failure_counts)
         self.assertIn("unexpected_write", summary_b.failure_counts)
         self.assertIn("runtime_error", summary_b.failure_counts)
@@ -174,15 +176,13 @@ class SummarizeTests(unittest.TestCase):
         self.assertEqual("demo-model-b", report.selected_model_id)
 
         selected = report.models[0]
-        self.assertEqual({"incorrect_answer": 4}, selected.failure_counts)
-        self.assertEqual(
-            {"CASE-05", "CASE-06", "CASE-16", "CASE-17"},
-            {f.case_id for f in selected.failures},
-        )
+        # The two questions about an invoice with two gaps: CASE-03 and CASE-07.
+        self.assertEqual({"incorrect_answer": 2}, selected.failure_counts)
+        self.assertEqual({"CASE-03", "CASE-07"}, {f.case_id for f in selected.failures})
 
         md = render_markdown(report)
         self.assertIn("`incorrect_answer`", md)
-        for cid in ("CASE-05", "CASE-06", "CASE-16", "CASE-17"):
+        for cid in ("CASE-03", "CASE-07"):
             self.assertIn(cid, md)
 
     def test_svg_chart_is_valid_xml_with_error_bars(self) -> None:
@@ -208,8 +208,8 @@ class SummarizeTests(unittest.TestCase):
         self.assertTrue(root.tag.endswith("svg"))
         self.assertIn("demo-model-a", svg)
         self.assertIn("demo-model-b", svg)
-        self.assertIn("33/33", svg)
-        self.assertIn("29/33", svg)
+        self.assertIn("42/42", svg)
+        self.assertIn("40/42", svg)
         self.assertGreaterEqual(svg.count("<line"), 12)
 
     def test_cli_generates_valid_reproducible_artifacts(self) -> None:
@@ -243,6 +243,7 @@ class SummarizeTests(unittest.TestCase):
                         str(path_b),
                         "--output-dir",
                         str(out_1),
+                        "--quota-daily", "1000", "--quota-rpm", "30", "--quota-date", "2026-12-22",
                         "--label",
                         "cli-test",
                     ]
@@ -255,6 +256,7 @@ class SummarizeTests(unittest.TestCase):
                         str(path_b),
                         "--output-dir",
                         str(out_2),
+                        "--quota-daily", "1000", "--quota-rpm", "30", "--quota-date", "2026-12-22",
                         "--label",
                         "cli-test",
                     ]

@@ -262,6 +262,8 @@ class Case(DTO):
     required_tools: list[Literal["list_invoices", "get_document", "match_invoice"]]
     expected_draft: Draft | None
     checker_id: Id
+    # v1.1: invoices expected in Answer.queued after expected_draft (batch requests).
+    expected_queue: list[Id] = Field(default_factory=list)
 
 
 class Run(DTO):

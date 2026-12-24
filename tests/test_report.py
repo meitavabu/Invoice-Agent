@@ -32,10 +32,9 @@ class ReportDeliverablesTests(unittest.TestCase):
         required_tokens = [
             "ILS_minor", "list_invoices", "get_document", "match_invoice", "record_decision",
             "## 1.", "## 2.", "## 3.", "## 4.", "## 5.",       # the five parts of section 8
-            "gemini-3-flash-preview", "gemini-3.5-flash-lite", "Wilson",
+            "@cf/google/gemma-4-26b-a4b-it", "@cf/openai/gpt-oss-20b", "Wilson",
             "SecretStr", ".env", "Prompt injection", "An AI error",
         ]
-        self.assertNotIn("gpt-oss", text)
         for token in required_tokens:
             self.assertIn(token, text, f"Missing required report fact: {token}")
 

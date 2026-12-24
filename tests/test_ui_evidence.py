@@ -18,6 +18,7 @@ from ui.evidence import (
     default_reason,
     delta_text,
     fetch_match_documents,
+    filter_answer_rows,
     format_ils_minor,
     gaps_html,
     issues_text,
@@ -132,6 +133,27 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual("⏸️ הושהתה", decided[0]["סיבה / החלטה"])
         self.assertNotIn("תאריך", decided[0])
         self.assertEqual("כפולה", issues_text(["duplicate_invoice"]))
+
+    def test_filter_answer_rows_narrows_to_mentioned_invoices(self) -> None:
+        rows = [
+            Row(inv_id="INV-001", supplier="Alpha", inv_date=date(2026, 12, 1), status="matched"),
+            Row(inv_id="INV-005", supplier="Delta", inv_date=date(2026, 12, 1), status="blocked", issues=["duplicate_invoice"]),
+            Row(inv_id="INV-006", supplier="Delta", inv_date=date(2026, 12, 1), status="blocked", issues=["duplicate_invoice"]),
+            Row(inv_id="INV-050", supplier="Omega", inv_date=date(2026, 12, 1), status="blocked", issues=["missing_po"]),
+        ]
+        reply = "כפילויות: INV-5/INV\u2011006."
+        self.assertEqual(["INV-005", "INV-006"], [row.inv_id for row in filter_answer_rows(rows, reply, "answered")])
+        non_matching = "מוזכרות INV-006, INV-00500 ו-PO-005."
+        self.assertEqual(["INV-006"], [row.inv_id for row in filter_answer_rows(rows, non_matching, "answered")])
+
+    def test_filter_answer_rows_fallback_and_non_answered_states(self) -> None:
+        rows = [
+            Row(inv_id="INV-001", supplier="Alpha", inv_date=date(2026, 12, 1), status="matched"),
+            Row(inv_id="INV-002", supplier="Delta", inv_date=date(2026, 12, 1), status="blocked", issues=["quantity_excess"]),
+        ]
+        self.assertEqual(rows, filter_answer_rows(rows, "בסך הכול נמצאו 2 חשבוניות.", "answered"))
+        self.assertEqual([], filter_answer_rows(rows, "המידע לא קיים. INV-001", "no_answer"))
+        self.assertEqual([], filter_answer_rows(rows, "לאיזו חשבונית הכוונה? INV-001", "clarify"))
 
     def test_trace_entries_and_summaries(self) -> None:
         answer = _load_chat_answer("invoice-3.json")

@@ -371,6 +371,28 @@ class WorkspaceAppTests(unittest.TestCase):
             self.assertEqual([], list(at.error))
             self.assertIn("אשר רישום", [b.label for b in at.button])
 
+    def test_list_answer_table_shows_only_invoices_named_in_reply(self) -> None:
+        expected_ids = {"INV-005", "INV-006", "INV-016", "INV-017", "INV-022", "INV-023"}
+        with TemporaryDirectory() as tmp_dir:
+            app, _ = _live_app(tmp_dir, [
+                AssistantMessage(role="assistant", tool_calls=[_call("c1", "list_invoices", "{}")]),
+                AssistantMessage(
+                    role="assistant",
+                    content=(
+                        "נמצאו 6 חשבוניות כפולות: INV-005, INV-006, INV-016, INV-017, "
+                        "INV-022, INV-023.\n[answered]"
+                    ),
+                ),
+            ])
+            at = _ask(_run(app), "יש חשבוניות כפולות?")
+            self.assertFalse(at.exception)
+            self.assertEqual(120, len(at.dataframe[0].value))
+            answer_df = at.dataframe[1].value
+            self.assertEqual(6, len(answer_df))
+            self.assertEqual(expected_ids, set(answer_df["חשבונית"]))
+            answer = at.session_state["workspace_state"].messages[-1].answer
+            self.assertEqual(120, len(answer.rows))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -47,6 +47,7 @@ from ui.evidence import (
     comparison_html,
     default_reason,
     fetch_match_documents,
+    filter_answer_rows,
     issues_text,
     gaps_html,
     match_header_html,
@@ -397,13 +398,14 @@ def _render_assistant_message(
             return
         st.markdown(msg.text)
 
-        if answer.rows:
+        visible_rows = filter_answer_rows(answer.rows, answer.text, answer.state)
+        if visible_rows:
             st.dataframe(
-                _styled_rows(answer.rows, with_total=False),
+                _styled_rows(visible_rows, with_total=False),
                 width="stretch",
                 hide_index=True,
                 column_config=_COLUMN_CONFIG,
-                height=min(38 + 35 * len(answer.rows), 320),
+                height=min(38 + 35 * len(visible_rows), 320),
                 key=f"answer_rows_{idx}",
             )
 

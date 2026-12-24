@@ -68,7 +68,7 @@ Same agent, prompt, tools and 46 questions (16 normal, 23 edge, 7 unanswerable; 
 
 **A prompt decision.** An earlier version decided the answer state with regular expressions over the question, which replaced correct answers with a canned sentence. We moved the decision to the model: the prompt asks for a closing tag (`[answered]` / `[clarify]` / `[no_answer]`), and code only reads it. The prompt also forbids arithmetic, because `match_invoice` now returns `delta`, `delta_pct`, and `tolerance_pct` itself.
 
-**Git.** `37` merged PRs and `35` `APPROVED` reviews (checked `2026-12-24`). In the first week three commits were pushed directly to `main` before we set up branch protection (plus early commits by `udi-1@midrag.local`); from then on every change went through a reviewed PR. Branch protection is active on `main`; `CF_API_TOKEN` is kept in `.env` (gitignored) and in deployment Secrets, loaded as `SecretStr`; full git history was checked on `2026-12-24` (`0` secret matches).
+**Git.** `37` merged PRs and `35` `APPROVED` reviews (checked `2026-12-24`). In the first week three commits were pushed directly to `main` before we set up branch protection (plus early setup commits); from then on every change went through a reviewed PR. Branch protection is active on `main`; `CF_API_TOKEN` is kept in `.env` (gitignored) and in deployment Secrets, loaded as `SecretStr`; full git history was checked on `2026-12-24` (`0` secret matches).
 
 **Work split.**
 - **Shira Rot (`@shirarot24`):** built Epic 1 (6 PRs: synthetic dataset, contract tests, `match_invoice` + gap deltas, read tools, idempotent `decisions.csv`); reviewed 10 PRs.

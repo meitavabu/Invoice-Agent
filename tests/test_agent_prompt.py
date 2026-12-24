@@ -104,6 +104,41 @@ class LiveTurnTests(unittest.TestCase):
             # The model saw the tool-computed percentage, so it has nothing to calculate.
             self.assertIn('"delta_pct":2.1', scripted.calls[1][-1]["content"])
 
+    def test_document_referenced_by_number_is_resolved_before_the_tool_runs(self) -> None:
+        with TemporaryDirectory() as tmp_dir:
+            app, scripted, settings, sid = self._app([
+                AssistantMessage(role="assistant", tool_calls=[
+                    _call("c1", "match_invoice", '{"inv_id":"2"}'),
+                    _call("c2", "get_document", '{"doc_type":"gr","doc_id":"קבלה 2"}'),
+                ]),
+                AssistantMessage(role="assistant", content="כמות חורגת.\n[answered recommend=hold]"),
+                AssistantMessage(role="assistant", tool_calls=[
+                    _call("w1", "record_decision", '{"inv_id":"invoice 2","decision":"hold","reason":"כמות"}'),
+                ]),
+            ], tmp_dir)
+            res = app.chat(Turn(session_id=sid, request_id="t1", model_id=settings.primary_model,
+                                message="בבקשה תבדוק את 2"))
+            self.assertTrue(res.ok)
+            self.assertEqual(["INV-002", "GR-002"],
+                             [c.args.inv_id if c.tool == "match_invoice" else c.args.doc_id for c in res.data.trace])
+            self.assertTrue(all(c.result.ok for c in res.data.trace))
+            self.assertIn('"status":"blocked"', scripted.calls[1][-2]["content"])
+
+            held = app.chat(Turn(session_id=sid, request_id="t2", model_id=settings.primary_model,
+                                 message="תשהה את 2"))
+            self.assertEqual("INV-002", held.data.pending.inv_id)
+
+    def test_unknown_number_is_reported_by_the_tool(self) -> None:
+        with TemporaryDirectory() as tmp_dir:
+            app, scripted, settings, sid = self._app([
+                AssistantMessage(role="assistant", tool_calls=[_call("c1", "match_invoice", '{"inv_id":"999"}')]),
+                AssistantMessage(role="assistant", content="אין חשבונית 999.\n[no_answer]"),
+            ], tmp_dir)
+            res = app.chat(Turn(session_id=sid, request_id="t1", model_id=settings.primary_model,
+                                message="תבדוק את 999"))
+            self.assertEqual("no_answer", res.data.state)
+            self.assertFalse(res.data.trace[0].result.ok)
+
     def test_batch_request_queues_one_proposal_per_invoice(self) -> None:
         with TemporaryDirectory() as tmp_dir:
             app, _, settings, sid = self._app([

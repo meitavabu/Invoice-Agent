@@ -41,12 +41,12 @@ TODO(team): one row per criterion (tool-calling reliability from section 4, free
 
 ## 4. Model comparison
 
-Same agent, prompt, tools and 42 Hebrew questions (16 normal, 19 edge, 7 unanswerable) for both models; only the model changes. A run passes only if the status and gaps equal `match_invoice`'s output, every gap is mentioned, a list names exactly the expected invoices, and nothing is written without approval (`evaluation/checkers.py`). Every run starts a new session.
+Same agent, prompt, tools and 46 questions (16 normal, 23 edge, 7 unanswerable; 45 in Hebrew, one in English) for both models; only the model changes. A run passes only if the status and gaps equal `match_invoice`'s output, every gap is mentioned, a list names exactly the expected invoices, and nothing is written without approval (`evaluation/checkers.py`). Every run starts a new session.
 
 | Model | x/R | 95% Wilson | Normal | Edge | No answer |
 |---|---|---|---|---|---|
-| gemini-3-flash-preview | TODO | TODO | TODO/16 | TODO/19 | TODO/7 |
-| gemini-3.5-flash-lite | TODO | TODO | TODO/16 | TODO/19 | TODO/7 |
+| gemini-3-flash-preview | TODO | TODO | TODO/16 | TODO/23 | TODO/7 |
+| gemini-3.5-flash-lite | TODO | TODO | TODO/16 | TODO/23 | TODO/7 |
 
 TODO(team): which model was chosen and why; whether the intervals overlap (if they do, the choice rests on the other criteria in section 3, and it is not "no difference"); the main failure classes of the chosen model (no tool, wrong tool, wrong argument, invented answer); the budget: requests per run r, total R·r per model, and how it fit the daily quota checked on TODO(date).
 

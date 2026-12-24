@@ -31,7 +31,8 @@ def build_case(spec: Spec, tools: LocalTools) -> Case:
     row_ids: list[str] | None = None
     for step in spec.plan:
         if step["tool"] == "match_invoice":
-            result = tools.match_invoice(InvoiceKey(**step["args"]))
+            inv_id = tools.canonical_id("invoice", step["args"]["inv_id"])
+            result = tools.match_invoice(InvoiceKey(inv_id=inv_id))
             if result.ok:
                 matches.append(result.data)
         elif step["tool"] == "list_invoices":
@@ -42,7 +43,10 @@ def build_case(spec: Spec, tools: LocalTools) -> Case:
                 if spec.only_issue is None or spec.only_issue in row.issues
             ]
         elif step["tool"] == "get_document":
-            result = tools.get_document(DocKey(**step["args"]))
+            doc_type = step["args"]["doc_type"]
+            result = tools.get_document(
+                DocKey(doc_type=doc_type, doc_id=tools.canonical_id(doc_type, step["args"]["doc_id"]))
+            )
             if not result.ok:
                 raise ValueError(f"{spec.case_id}: document in plan does not exist: {step['args']}")
 
@@ -50,8 +54,9 @@ def build_case(spec: Spec, tools: LocalTools) -> Case:
     queue: list[str] = []
     if spec.propose:
         inv_id, decision = spec.propose[0]
-        draft = Draft(inv_id=inv_id, decision=decision, reason="any non-empty reason")
-        queue = [inv for inv, _ in spec.propose[1:]]
+        draft = Draft(inv_id=tools.canonical_id("invoice", inv_id), decision=decision,
+                      reason="any non-empty reason")
+        queue = [tools.canonical_id("invoice", inv) for inv, _ in spec.propose[1:]]
 
     return Case(
         case_id=spec.case_id,

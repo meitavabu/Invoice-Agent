@@ -813,7 +813,7 @@ class ApprovalCoordinator:
                 tool_errors: list[dict[str, Any]] = []
                 for write_call in write_calls:
                     draft, draft_fault = _parse_draft(
-                        write_call.function.arguments,
+                        self._canonical_arguments("record_decision", write_call.function.arguments),
                         default_inv_id=turn.selected_inv_id,
                     )
                     if draft is not None:
@@ -898,6 +898,33 @@ class ApprovalCoordinator:
             retryable=False,
         )
 
+    def _canonical_arguments(self, name: str, raw_args: str) -> str:
+        """Rewrite a loosely written document ID ("2", "INV-2", "invoice 2") to the real one.
+
+        Done before validation, so the trace shows the ID the tool actually used.
+        Anything that cannot be resolved is passed through for the tool to report.
+        """
+        resolve = getattr(self._tools, "canonical_id", None)
+        if resolve is None:
+            return raw_args
+        try:
+            payload = json.loads(raw_args)
+        except json.JSONDecodeError:
+            return raw_args
+        if not isinstance(payload, dict):
+            return raw_args
+        changed = False
+        if name in ("match_invoice", "record_decision") and payload.get("inv_id") is not None:
+            resolved = resolve("invoice", str(payload["inv_id"]))
+            changed = resolved != payload["inv_id"]
+            payload["inv_id"] = resolved
+        elif name == "get_document" and payload.get("doc_id") is not None:
+            doc_type = str(payload.get("doc_type", "")).strip().lower()
+            resolved = resolve(doc_type, str(payload["doc_id"]))
+            changed = resolved != payload["doc_id"]
+            payload["doc_id"] = resolved
+        return json.dumps(payload, ensure_ascii=False) if changed else raw_args
+
     def _execute_read_tool(
         self,
         tool_call: ToolCall,
@@ -907,7 +934,7 @@ class ApprovalCoordinator:
         docs_by_key: dict[tuple[str, str], Document],
     ) -> dict[str, Any]:
         name = tool_call.function.name
-        raw_args = tool_call.function.arguments
+        raw_args = self._canonical_arguments(name, tool_call.function.arguments)
 
         tools = self._tools
         if tools is None:

@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import sys
 from pathlib import Path
 
@@ -53,6 +52,7 @@ from ui.evidence import (
     match_header_html,
     trace_result_summary,
 )
+from tools.ids import mentions_document
 from ui.state import reset_ui_state, select_model, submit_question
 from ui.workspace import (
     LIVE_SAMPLE_QUESTIONS,
@@ -63,8 +63,6 @@ from ui.workspace import (
     init_workspace,
     select_invoice,
 )
-
-_INV_ID_RE = re.compile(r"\bINV-\d+\b", re.IGNORECASE)
 
 ALL_STATUSES = "הכול"
 STATUS_FILTERS: dict[str, str | None] = {ALL_STATUSES: None, "חסומות": "blocked", "תואמות": "matched"}
@@ -141,7 +139,7 @@ def _queue_question(question: str, *, use_selection: bool) -> None:
     The selected table row is sent as context only when the question itself names no
     invoice, so "approve INV-001" is never mixed up with a different selected row.
     """
-    if _INV_ID_RE.search(question):
+    if mentions_document(question):
         use_selection = False
     st.session_state["queued_question"] = {"text": question, "use_selection": use_selection}
 

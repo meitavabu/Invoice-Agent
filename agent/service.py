@@ -20,6 +20,7 @@ from agent.prompts import build_system_prompt
 from agent.settings import Settings
 from data.generate import DEFAULT_OUTPUT_DIR as GENERATED_DATA_DIR, load_dataset
 from tools.decisions import DecisionStore
+from tools.ids import canonical_id
 from tools.matching import InvoiceMatcher
 from tools.queries import DocumentQueries
 from contracts.contract import (
@@ -110,6 +111,10 @@ class FixtureTools:
                 elif op == "Tools.match_invoice":
                     match = match_adapter.validate_json(json.dumps(output["data"]))
                     self._matches[match.inv_id] = match
+
+    def canonical_id(self, doc_type: str, raw: str) -> str:
+        """Resolve "2", "INV-2" or "invoice 2" to the ID in this data set (see tools.ids)."""
+        return canonical_id(doc_type, raw, (doc_id for kind, doc_id in self._documents if kind == doc_type))
 
     def list_invoices(self, args: Filters) -> Result[list[Row]]:
         validated, fault = _validate(Filters, args)
@@ -211,6 +216,11 @@ class LocalTools:
             path=decisions_path,
             valid_inv_ids=(inv.inv_id for inv in invoices),
         )
+        self._known_ids: dict[str, set[str]] = {
+            "invoice": {inv.inv_id for inv in invoices},
+            "po": {po.po_id for po in purchase_orders},
+            "gr": {gr.gr_id for gr in receipts},
+        }
         latest = max((inv.inv_date for inv in invoices), default=None)
         self._scenario_date = latest + timedelta(days=2) if latest is not None else None
 
@@ -222,6 +232,10 @@ class LocalTools:
     @property
     def decisions_path(self) -> Path:
         return self._decisions.path
+
+    def canonical_id(self, doc_type: str, raw: str) -> str:
+        """Resolve "2", "INV-2" or "invoice 2" to the ID in this data set (see tools.ids)."""
+        return canonical_id(doc_type, raw, self._known_ids.get(doc_type, ()))
 
     def list_invoices(self, args: Filters) -> Result[list[Row]]:
         validated, fault = _validate(Filters, args)

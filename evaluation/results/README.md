@@ -9,8 +9,8 @@ run with the team's own Google AI Studio key.
 
 ## What is measured
 
-- **Questions:** `evaluation/cases.json`, 42 Hebrew questions (16 normal, 19 edge,
-  7 unanswerable). It is generated from `evaluation/case_specs.py` by
+- **Questions:** `evaluation/cases.json`, 46 questions (16 normal, 23 edge,
+  7 unanswerable; one is in English on purpose). It is generated from `evaluation/case_specs.py` by
   `python -m evaluation.build_cases` and committed before any run.
 - **Data:** the generated dataset (120 invoices), the same data the app shows.
 - **Agent:** the same app as the demo (`create_live_app`): same system prompt, tools

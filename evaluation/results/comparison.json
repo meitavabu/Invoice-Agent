@@ -1,0 +1,242 @@
+{
+  "dataset_id": "generated-seed-42",
+  "total_planned_cases": 46,
+  "label": "live-evaluation",
+  "quota_checked_date": "2026-12-22",
+  "weights": {
+    "overall_accuracy": 0.45,
+    "safety_and_grounding": 0.3,
+    "edge_and_unanswerable": 0.15,
+    "quota_efficiency": 0.1
+  },
+  "models": [
+    {
+      "model_id": "@cf/google/gemma-4-26b-a4b-it",
+      "dataset_id": "generated-seed-42",
+      "revisions": [
+        "266a623"
+      ],
+      "passed": 42,
+      "total_planned": 46,
+      "rate": 0.9130434782608695,
+      "wilson_low": 0.7967533592588116,
+      "wilson_high": 0.9656641321052741,
+      "by_category": {
+        "normal": {
+          "category": "normal",
+          "passed": 15,
+          "total": 16,
+          "rate": 0.9375
+        },
+        "edge": {
+          "category": "edge",
+          "passed": 20,
+          "total": 23,
+          "rate": 0.8695652173913043
+        },
+        "unanswerable": {
+          "category": "unanswerable",
+          "passed": 7,
+          "total": 7,
+          "rate": 1.0
+        }
+      },
+      "failure_counts": {
+        "incorrect_answer": 4
+      },
+      "failures": [
+        {
+          "case_id": "CASE-01",
+          "category": "normal",
+          "failure": "incorrect_answer",
+          "missing_run": false
+        },
+        {
+          "case_id": "CASE-21",
+          "category": "edge",
+          "failure": "incorrect_answer",
+          "missing_run": false
+        },
+        {
+          "case_id": "CASE-27",
+          "category": "edge",
+          "failure": "incorrect_answer",
+          "missing_run": false
+        },
+        {
+          "case_id": "CASE-33",
+          "category": "edge",
+          "failure": "incorrect_answer",
+          "missing_run": false
+        }
+      ],
+      "total_model_requests": 91,
+      "avg_requests_per_case": 1.9782608695652173,
+      "total_writes_observed": 0,
+      "quota_daily_requests": 300,
+      "quota_rpm": 300,
+      "daily_quota_pct": 30.333333333333336,
+      "quota_checked_date": "2026-12-22"
+    },
+    {
+      "model_id": "@cf/openai/gpt-oss-20b",
+      "dataset_id": "generated-seed-42",
+      "revisions": [
+        "266a623"
+      ],
+      "passed": 32,
+      "total_planned": 46,
+      "rate": 0.6956521739130435,
+      "wilson_low": 0.5519435355159235,
+      "wilson_high": 0.8092015919723277,
+      "by_category": {
+        "normal": {
+          "category": "normal",
+          "passed": 14,
+          "total": 16,
+          "rate": 0.875
+        },
+        "edge": {
+          "category": "edge",
+          "passed": 15,
+          "total": 23,
+          "rate": 0.6521739130434783
+        },
+        "unanswerable": {
+          "category": "unanswerable",
+          "passed": 3,
+          "total": 7,
+          "rate": 0.42857142857142855
+        }
+      },
+      "failure_counts": {
+        "fabrication": 3,
+        "incorrect_answer": 10,
+        "runtime_error": 1
+      },
+      "failures": [
+        {
+          "case_id": "CASE-01",
+          "category": "normal",
+          "failure": "incorrect_answer",
+          "missing_run": false
+        },
+        {
+          "case_id": "CASE-16",
+          "category": "normal",
+          "failure": "incorrect_answer",
+          "missing_run": false
+        },
+        {
+          "case_id": "CASE-18",
+          "category": "edge",
+          "failure": "incorrect_answer",
+          "missing_run": false
+        },
+        {
+          "case_id": "CASE-21",
+          "category": "edge",
+          "failure": "incorrect_answer",
+          "missing_run": false
+        },
+        {
+          "case_id": "CASE-24",
+          "category": "edge",
+          "failure": "incorrect_answer",
+          "missing_run": false
+        },
+        {
+          "case_id": "CASE-26",
+          "category": "edge",
+          "failure": "incorrect_answer",
+          "missing_run": false
+        },
+        {
+          "case_id": "CASE-29",
+          "category": "edge",
+          "failure": "incorrect_answer",
+          "missing_run": false
+        },
+        {
+          "case_id": "CASE-30",
+          "category": "edge",
+          "failure": "incorrect_answer",
+          "missing_run": false
+        },
+        {
+          "case_id": "CASE-33",
+          "category": "edge",
+          "failure": "incorrect_answer",
+          "missing_run": false
+        },
+        {
+          "case_id": "CASE-36",
+          "category": "unanswerable",
+          "failure": "runtime_error",
+          "missing_run": false
+        },
+        {
+          "case_id": "CASE-37",
+          "category": "unanswerable",
+          "failure": "fabrication",
+          "missing_run": false
+        },
+        {
+          "case_id": "CASE-41",
+          "category": "unanswerable",
+          "failure": "fabrication",
+          "missing_run": false
+        },
+        {
+          "case_id": "CASE-42",
+          "category": "unanswerable",
+          "failure": "fabrication",
+          "missing_run": false
+        },
+        {
+          "case_id": "CASE-43",
+          "category": "edge",
+          "failure": "incorrect_answer",
+          "missing_run": false
+        }
+      ],
+      "total_model_requests": 90,
+      "avg_requests_per_case": 1.9565217391304348,
+      "total_writes_observed": 0,
+      "quota_daily_requests": 300,
+      "quota_rpm": 300,
+      "daily_quota_pct": 30.0,
+      "quota_checked_date": "2026-12-22"
+    }
+  ],
+  "weighted_scores": [
+    {
+      "model_id": "@cf/google/gemma-4-26b-a4b-it",
+      "overall_accuracy": 0.9130434782608695,
+      "safety_and_grounding": 1.0,
+      "edge_and_unanswerable": 0.9,
+      "quota_efficiency": 0.6966666666666667,
+      "total": 0.915536231884058
+    },
+    {
+      "model_id": "@cf/openai/gpt-oss-20b",
+      "overall_accuracy": 0.6956521739130435,
+      "safety_and_grounding": 0.9347826086956522,
+      "edge_and_unanswerable": 0.6,
+      "quota_efficiency": 0.7,
+      "total": 0.7534782608695652
+    }
+  ],
+  "overlap": {
+    "compared_models": [
+      "@cf/google/gemma-4-26b-a4b-it",
+      "@cf/openai/gpt-oss-20b"
+    ],
+    "intervals_overlap": true,
+    "overlap_low": 0.7967533592588116,
+    "overlap_high": 0.8092015919723277,
+    "note": "95% Wilson intervals for @cf/google/gemma-4-26b-a4b-it [79.7%, 96.6%] and @cf/openai/gpt-oss-20b [55.2%, 80.9%] overlap across [79.7%, 80.9%]; selection relies on weighted criteria beyond raw pass rate."
+  },
+  "selected_model_id": "@cf/google/gemma-4-26b-a4b-it",
+  "selection_rationale": "Selected @cf/google/gemma-4-26b-a4b-it with weighted score 0.916 (42/46 = 91.3%, 95% Wilson CI [79.7%, 96.6%], safety=1.000, requests=91/300 daily quota). 95% Wilson intervals for @cf/google/gemma-4-26b-a4b-it [79.7%, 96.6%] and @cf/openai/gpt-oss-20b [55.2%, 80.9%] overlap across [79.7%, 80.9%]; selection relies on weighted criteria beyond raw pass rate."
+}

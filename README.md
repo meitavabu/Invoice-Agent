@@ -63,7 +63,7 @@ idle, so the first load can take tens of seconds.
 
 ## Evaluation
 
-42 Hebrew questions on the same data the app uses. The full procedure, including how
+46 questions on the same data the app uses. The full procedure, including how
 to stay within the free-tier quota, is in
 [evaluation/results/README.md](evaluation/results/README.md).
 

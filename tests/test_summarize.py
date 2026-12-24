@@ -208,8 +208,9 @@ class SummarizeTests(unittest.TestCase):
         self.assertTrue(root.tag.endswith("svg"))
         self.assertIn("demo-model-a", svg)
         self.assertIn("demo-model-b", svg)
-        self.assertIn("42/42", svg)
-        self.assertIn("40/42", svg)
+        n = len(self.cases)
+        self.assertIn(f"{n}/{n}", svg)
+        self.assertIn(f"{n - 2}/{n}", svg)
         self.assertGreaterEqual(svg.count("<line"), 12)
 
     def test_cli_generates_valid_reproducible_artifacts(self) -> None:

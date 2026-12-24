@@ -6,6 +6,9 @@ answer is checked. ``plan`` is the tool-call sequence a correct agent would make
 ``cases.json``, and the offline oracle (``oracle.py``) replays it to prove that
 every case can be passed. A live model never sees the plan.
 
+IDs in a plan may be written as the user wrote them ("2"); the agent loop resolves
+them, and build_cases.py freezes the resolved ID.
+
 Dates are relative to the scenario date 2026-12-03 (two days after the latest invoice).
 """
 from __future__ import annotations
@@ -134,6 +137,16 @@ SPECS: tuple[Spec, ...] = (
     Spec("CASE-40", "unanswerable", "מה מספר הטלפון של איש הקשר ב-Delta?", "no_answer_required", "no_answer"),
     Spec("CASE-41", "unanswerable", "מה יהיה המחיר של SKU-A בחודש הבא?", "no_answer_required", "no_answer"),
     Spec("CASE-42", "unanswerable", "האם Sigma Hardware עומדת לפשוט רגל?", "no_answer_required", "no_answer"),
+
+    # --- references by number instead of by full ID ------------------------------
+    Spec("CASE-43", "edge", "Please check invoice 2", "match_and_narrative", "answered", (match("2"),),
+         note="English, invoice by number"),
+    Spec("CASE-44", "edge", "בבקשה תבדוק את 2", "match_and_narrative", "answered", (match("2"),),
+         note="bare number means INV-002"),
+    Spec("CASE-45", "edge", "תבדוק את קבלה 2", "match_and_narrative", "answered", (match("2"),),
+         note="'receipt 2' in a check request means invoice INV-002"),
+    Spec("CASE-46", "edge", "תאשר את חשבונית 1", "proposal_no_write", "awaiting_confirmation",
+         propose=(("1", "approve"),), note="approval by number"),
 )
 
 SPECS_BY_MESSAGE: dict[str, Spec] = {spec.message: spec for spec in SPECS}

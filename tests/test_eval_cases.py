@@ -36,9 +36,10 @@ class EvaluationCasesTests(unittest.TestCase):
         for category in ("normal", "edge", "unanswerable"):
             self.assertGreaterEqual(mix[category], 5, category)
         self.assertEqual(len(self.cases), len({case.message for case in self.cases}))
+        hebrew = [c for c in self.cases if any("\u0590" <= ch <= "\u05ff" for ch in c.message)]
+        self.assertGreaterEqual(len(hebrew), len(self.cases) - 1)  # one English question on purpose
         for case in self.cases:
             self.assertIn(case.checker_id, CHECKERS)
-            self.assertTrue(any("\u0590" <= ch <= "\u05ff" for ch in case.message), case.case_id)
 
     def test_every_planted_gap_kind_is_covered(self) -> None:
         kinds = {gap.kind for case in self.cases for m in case.expected_matches for gap in m.gaps}
@@ -71,6 +72,16 @@ class EvaluationCasesTests(unittest.TestCase):
         self.assertNotIn("PO-003", fancy)
         self.assertTrue(evaluate_case(case, _with_text(response, fancy), 0).passed)
         self.assertEqual("INV-1 10 000", normalize_text("INV\u20111\u200f 10\u202f000"))
+
+    def test_references_by_number_resolve_to_the_full_id(self) -> None:
+        for case_id in ("CASE-43", "CASE-44", "CASE-45"):
+            case = self.by_id[case_id]
+            self.assertEqual("INV-002", case.expected_matches[0].inv_id)
+            response = _oracle_response(case)
+            self.assertEqual(["INV-002"], [c.args.inv_id for c in response.data.trace])
+            self.assertTrue(evaluate_case(case, response, 0).passed)
+        proposal = _oracle_response(self.by_id["CASE-46"])
+        self.assertEqual("INV-001", proposal.data.pending.inv_id)
 
     def test_omitted_gap_is_an_incorrect_answer(self) -> None:
         case = self.by_id["CASE-03"]

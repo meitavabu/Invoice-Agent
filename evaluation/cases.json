@@ -1296,5 +1296,194 @@
     "expected_draft": null,
     "checker_id": "no_answer_required",
     "expected_queue": []
+  },
+  {
+    "case_id": "CASE-43",
+    "category": "edge",
+    "dataset_id": "generated-seed-42",
+    "message": "Please check invoice 2",
+    "selected_inv_id": null,
+    "expected_state": "answered",
+    "expected_matches": [
+      {
+        "inv_id": "INV-002",
+        "status": "blocked",
+        "gaps": [
+          {
+            "kind": "quantity_excess",
+            "field": "qty_billed",
+            "expected": 80,
+            "actual": 100,
+            "unit": "items",
+            "sources": [
+              {
+                "doc_type": "invoice",
+                "doc_id": "INV-002"
+              },
+              {
+                "doc_type": "gr",
+                "doc_id": "GR-002"
+              }
+            ],
+            "delta": 20,
+            "delta_pct": 25.0,
+            "tolerance_pct": null
+          }
+        ],
+        "documents": [
+          {
+            "doc_type": "invoice",
+            "doc_id": "INV-002"
+          },
+          {
+            "doc_type": "po",
+            "doc_id": "PO-002"
+          },
+          {
+            "doc_type": "gr",
+            "doc_id": "GR-002"
+          }
+        ]
+      }
+    ],
+    "expected_rows": null,
+    "required_tools": [
+      "match_invoice"
+    ],
+    "expected_draft": null,
+    "checker_id": "match_and_narrative",
+    "expected_queue": []
+  },
+  {
+    "case_id": "CASE-44",
+    "category": "edge",
+    "dataset_id": "generated-seed-42",
+    "message": "בבקשה תבדוק את 2",
+    "selected_inv_id": null,
+    "expected_state": "answered",
+    "expected_matches": [
+      {
+        "inv_id": "INV-002",
+        "status": "blocked",
+        "gaps": [
+          {
+            "kind": "quantity_excess",
+            "field": "qty_billed",
+            "expected": 80,
+            "actual": 100,
+            "unit": "items",
+            "sources": [
+              {
+                "doc_type": "invoice",
+                "doc_id": "INV-002"
+              },
+              {
+                "doc_type": "gr",
+                "doc_id": "GR-002"
+              }
+            ],
+            "delta": 20,
+            "delta_pct": 25.0,
+            "tolerance_pct": null
+          }
+        ],
+        "documents": [
+          {
+            "doc_type": "invoice",
+            "doc_id": "INV-002"
+          },
+          {
+            "doc_type": "po",
+            "doc_id": "PO-002"
+          },
+          {
+            "doc_type": "gr",
+            "doc_id": "GR-002"
+          }
+        ]
+      }
+    ],
+    "expected_rows": null,
+    "required_tools": [
+      "match_invoice"
+    ],
+    "expected_draft": null,
+    "checker_id": "match_and_narrative",
+    "expected_queue": []
+  },
+  {
+    "case_id": "CASE-45",
+    "category": "edge",
+    "dataset_id": "generated-seed-42",
+    "message": "תבדוק את קבלה 2",
+    "selected_inv_id": null,
+    "expected_state": "answered",
+    "expected_matches": [
+      {
+        "inv_id": "INV-002",
+        "status": "blocked",
+        "gaps": [
+          {
+            "kind": "quantity_excess",
+            "field": "qty_billed",
+            "expected": 80,
+            "actual": 100,
+            "unit": "items",
+            "sources": [
+              {
+                "doc_type": "invoice",
+                "doc_id": "INV-002"
+              },
+              {
+                "doc_type": "gr",
+                "doc_id": "GR-002"
+              }
+            ],
+            "delta": 20,
+            "delta_pct": 25.0,
+            "tolerance_pct": null
+          }
+        ],
+        "documents": [
+          {
+            "doc_type": "invoice",
+            "doc_id": "INV-002"
+          },
+          {
+            "doc_type": "po",
+            "doc_id": "PO-002"
+          },
+          {
+            "doc_type": "gr",
+            "doc_id": "GR-002"
+          }
+        ]
+      }
+    ],
+    "expected_rows": null,
+    "required_tools": [
+      "match_invoice"
+    ],
+    "expected_draft": null,
+    "checker_id": "match_and_narrative",
+    "expected_queue": []
+  },
+  {
+    "case_id": "CASE-46",
+    "category": "edge",
+    "dataset_id": "generated-seed-42",
+    "message": "תאשר את חשבונית 1",
+    "selected_inv_id": null,
+    "expected_state": "awaiting_confirmation",
+    "expected_matches": [],
+    "expected_rows": null,
+    "required_tools": [],
+    "expected_draft": {
+      "inv_id": "INV-001",
+      "decision": "approve",
+      "reason": "any non-empty reason"
+    },
+    "checker_id": "proposal_no_write",
+    "expected_queue": []
   }
 ]

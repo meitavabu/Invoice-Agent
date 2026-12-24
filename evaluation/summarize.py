@@ -615,8 +615,8 @@ def render_markdown(report: ComparisonReport) -> str:
             "## Quota & Chart",
             "",
             (
-                f"Groq reference limits checked `{report.quota_checked_date}`: "
-                f"{selected.quota_rpm} RPM, {selected.quota_daily_requests} RPD."
+                f"Provider reference limits checked `{report.quota_checked_date}`: "
+                f"{selected.quota_rpm} RPM, {selected.quota_daily_requests} daily quota."
             ),
             "",
             "![Model comparison with 95% Wilson error bars](comparison.svg)",

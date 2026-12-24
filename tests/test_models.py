@@ -373,3 +373,75 @@ class ModelTests(unittest.TestCase):
             overridden = Settings(_env_file=None, groq_api_key="fixture-groq-key")
             self.assertEqual(overridden.primary_model, "custom/primary-1")
             self.assertEqual(overridden.comparison_model, GROQ_COMPARISON_MODEL)
+
+    def test_cloudflare_workers_ai_defaults_and_endpoint_validation(self):
+        from agent.settings import CF_COMPARISON_MODEL, CF_ENDPOINT_TEMPLATE, CF_PRIMARY_MODEL
+
+        with patch.dict(os.environ, {}, clear=True):
+            cf = Settings(
+                _env_file=None,
+                cf_api_token="fixture-cf-token",
+                cf_account_id="abc123account",
+            )
+            self.assertTrue(cf.has_live_key())
+            self.assertEqual(cf.active_provider_name(), "Cloudflare Workers AI")
+            self.assertEqual(cf.live_key(), "fixture-cf-token")
+            self.assertEqual(
+                cf.active_endpoint(),
+                CF_ENDPOINT_TEMPLATE.format(account_id="abc123account"),
+            )
+            self.assertEqual(cf.primary_model, CF_PRIMARY_MODEL)
+            self.assertEqual(cf.comparison_model, CF_COMPARISON_MODEL)
+
+            missing_acct = Settings(_env_file=None, cf_api_token="fixture-cf-token")
+            with self.assertRaises(ValueError):
+                missing_acct.active_endpoint()
+
+            explicit_endpoint = Settings(
+                _env_file=None,
+                cf_api_token="fixture-cf-token",
+                api_endpoint="https://example.test/v1/chat/completions",
+            )
+            self.assertEqual(
+                explicit_endpoint.active_endpoint(),
+                "https://example.test/v1/chat/completions",
+            )
+
+    def test_history_entry_strips_extra_nulls_and_complete_sets_max_tokens(self):
+        from agent.models import DEFAULT_MAX_TOKENS
+
+        settings = Settings(
+            _env_file=None,
+            cf_api_token="fixture-cf-token",
+            cf_account_id="abc123account",
+        )
+        seen_payloads = []
+
+        def reply(req: httpx.Request) -> httpx.Response:
+            seen_payloads.append(json.loads(req.content))
+            return httpx.Response(200, json={"choices": [{"message": {
+                "role": "assistant",
+                "content": None,
+                "refusal": None,
+                "annotations": None,
+                "audio": None,
+                "function_call": None,
+                "reasoning": "internal thought",
+                "reasoning_content": "internal thought",
+                "tool_calls": [{
+                    "id": "call-cf-1",
+                    "type": "function",
+                    "function": {"name": "match_invoice", "arguments": '{"inv_id":"INV-2"}'},
+                }],
+            }}]})
+
+        with httpx.Client(transport=httpx.MockTransport(reply)) as client:
+            msg = complete(settings, [{"role": "user", "content": "Check INV-2"}], [TOOL], client=client)
+
+        self.assertEqual(seen_payloads[0]["max_tokens"], DEFAULT_MAX_TOKENS)
+        entry = msg.history_entry()
+        self.assertEqual(entry["role"], "assistant")
+        self.assertEqual(entry["content"], "")
+        self.assertEqual(len(entry["tool_calls"]), 1)
+        for forbidden in ("refusal", "annotations", "audio", "function_call", "reasoning", "reasoning_content"):
+            self.assertNotIn(forbidden, entry)

@@ -5,7 +5,7 @@ from typing_extensions import TypeAliasType
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, NonNegativeInt, PositiveInt, model_validator
 
 VERSION = "1.1.0"
-Id = Annotated[str, Field(min_length=1, pattern=r"^[A-Za-z0-9_.:/-]+$")]
+Id = Annotated[str, Field(min_length=1, pattern=r"^[A-Za-z0-9_.@:/-]+$")]
 Text = Annotated[str, Field(min_length=1)]
 Status = Literal["matched", "blocked"]
 Decision = Literal["approve", "hold", "reject"]

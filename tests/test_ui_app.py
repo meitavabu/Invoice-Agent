@@ -158,11 +158,19 @@ class QueueHelpersTests(unittest.TestCase):
 
 class WorkspaceAppTests(unittest.TestCase):
     def test_no_key_stops_with_a_message_instead_of_falling_back(self) -> None:
-        with patch.dict(os.environ, {"GEMINI_API_KEY": "", "GROQ_API_KEY": "", "INVOICE_AGENT_MODE": ""}), \
-                patch("agent.settings.Settings.model_config", {**Settings.model_config, "env_file": None}):
+        with patch.dict(
+            os.environ,
+            {
+                "CF_API_TOKEN": "",
+                "CF_ACCOUNT_ID": "",
+                "GEMINI_API_KEY": "",
+                "GROQ_API_KEY": "",
+                "INVOICE_AGENT_MODE": "",
+            },
+        ), patch("agent.settings.Settings.model_config", {**Settings.model_config, "env_file": None}):
             at = AppTest.from_file(APP_FILE, default_timeout=20).run()
         self.assertFalse(at.exception)
-        self.assertIn("GEMINI_API_KEY", at.error[0].value)
+        self.assertIn("CF_API_TOKEN", at.error[0].value)
         self.assertEqual(0, len(at.dataframe))
 
     def test_fixture_mode_renders_and_resets(self) -> None:

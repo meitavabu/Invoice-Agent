@@ -11,8 +11,6 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class ReportDeliverablesTests(unittest.TestCase):
     def test_report_files_exist_and_pdf_has_two_to_three_pages(self) -> None:
-        if "TODO(team)" in (ROOT / "docs" / "report.md").read_text(encoding="utf-8"):
-            self.skipTest("report.md is still a draft (TODO(team) left); the 2-3 page check applies to the final PDF")
         readme_path = ROOT / "README.md"
         report_md_path = ROOT / "docs" / "report.md"
         report_pdf_path = ROOT / "report.pdf"
@@ -23,6 +21,9 @@ class ReportDeliverablesTests(unittest.TestCase):
         self.assertTrue(report_pdf_path.read_bytes().startswith(b"%PDF-"))
 
         pages = count_pdf_pages(report_pdf_path)
+        self.assertGreaterEqual(pages, 1)
+        if "TODO(team)" in report_md_path.read_text(encoding="utf-8"):
+            self.skipTest("report.md is still a draft (TODO(team) left); the 2-3 page check applies to the final PDF")
         self.assertGreaterEqual(pages, 2)
         self.assertLessEqual(pages, 3)
 

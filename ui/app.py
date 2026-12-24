@@ -513,6 +513,29 @@ def _render_queued_card(app: App, state: WorkspaceState) -> None:
                     st.rerun()
 
 
+def _render_selection_bar(state: WorkspaceState, rows: list[Row]) -> None:
+    """The invoice picked in the table, with a one-click check and a way to clear it."""
+    row = next((r for r in rows if r.inv_id == state.selected_inv_id), None)
+    if row is None:
+        return
+    status = "תואמת" if row.status == "matched" else f"חסומה · {issues_text(list(row.issues))}"
+    with st.container(border=True):
+        cols = st.columns([5, 2, 2], vertical_alignment="center")
+        cols[0].markdown(
+            f'נבחרה <span class="ia-ltr"><b>{row.inv_id}</b></span> · {row.supplier} · {status}',
+            unsafe_allow_html=True,
+        )
+        if cols[1].button("בדוק אותה", key="check_selected_btn", type="primary", width="stretch"):
+            _queue_question(f"בדוק את {row.inv_id}", use_selection=False)
+            st.rerun()
+        if cols[2].button("נקה בחירה", key="clear_selection_btn", width="stretch"):
+            state.selected_inv_id = None
+            st.session_state["question_input"] = ""
+            st.session_state["invoices_table_version"] = st.session_state.get("invoices_table_version", 0) + 1
+            st.session_state["last_table_selected_inv_id"] = None
+            st.rerun()
+
+
 def _render_samples(questions: tuple[str, ...], *, key_prefix: str) -> None:
     for idx, question in enumerate(questions):
         if st.button(question, key=f"{key_prefix}_{idx}", width="stretch", icon=":material/chat:"):
@@ -529,7 +552,11 @@ def _render_chat_panel(
 
     with st.container(height=470, border=True):
         if not state.messages and queued is None:
-            st.markdown("**אפשר להתחיל מאחת השאלות האלה**, לבחור חשבונית בטבלה, או לכתוב שאלה משלכם.")
+            st.markdown(
+                "**שלום! אני בודק חשבוניות מול הזמנת הרכש וקבלת הטובין.**\n\n"
+                "בחרו חשבונית בטבלה, לחצו על אחת השאלות כאן, או כתבו בחופשיות, "
+                "למשל ״תבדוק את 7״."
+            )
             _render_samples(samples, key_prefix="sample_q")
 
         last_assistant = max(
@@ -568,12 +595,7 @@ def _render_chat_panel(
     if state.decision_error:
         st.error(state.decision_error)
 
-    if state.selected_inv_id:
-        st.markdown(
-            f'<div class="ia-hint">חשבונית נבחרת: <span class="ia-ltr">{state.selected_inv_id}</span>. '
-            "שאלה על ״החשבונית הזו״ תתייחס אליה.</div>",
-            unsafe_allow_html=True,
-        )
+    _render_selection_bar(state, rows)
     if "question_input" not in st.session_state:
         st.session_state["question_input"] = state.draft_question
     with st.form("chat_form", clear_on_submit=True, border=False):
@@ -582,7 +604,7 @@ def _render_chat_panel(
             question_text = st.text_input(
                 "שאלה לסוכן",
                 key="question_input",
-                placeholder="למשל: אילו חשבוניות של Delta חסומות, ולמה?",
+                placeholder="כתבו שאלה, למשל: תבדוק את 3 · אילו חשבוניות של Delta חסומות?",
                 label_visibility="collapsed",
             )
         with input_cols[1]:

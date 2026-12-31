@@ -16,12 +16,6 @@
 </head>
 <body>
 
-<!--
-  Before submission, search this file for "TODO(team)" and replace every one:
-  member names, the live demo URL, the embedded video, and the results table.
-  `uv run python -m evaluation.build_site` warns while any are left.
--->
-
 <section class="hero">
   <div class="hero-body">
     <div class="container is-max-desktop">
@@ -29,8 +23,7 @@
         <div class="column has-text-centered">
           <h1 class="title is-1 publication-title">Invoice Agent: Three-Way Invoice Matching</h1>
           <div class="is-size-5 publication-authors">
-            <!-- TODO(team): replace with the four members' full names -->
-            <span class="author-block">TODO(team): member names</span>
+            <span class="author-block">Shira Rot, Meitav Abu, Shir Yaron, Ohad Rosenson</span>
           </div>
           <div class="is-size-6 publication-authors">
             <span class="author-block">Vibe Coding: AI-assisted programming · Final project · Idea 1 of Appendix A</span>
@@ -38,9 +31,8 @@
 
           <div class="column has-text-centered">
             <div class="publication-links">
-              <!-- TODO(team): put the deployed app URL in this href -->
               <span class="link-block">
-                <a href="#demo" class="button is-normal is-rounded is-dark"><span>Live demo</span></a>
+                <a href="https://invoice-agent-chdt5przn4f3lbuh3tsfny.streamlit.app/" class="button is-normal is-rounded is-dark"><span>Live demo</span></a>
               </span>
               <span class="link-block">
                 <a href="#video" class="button is-normal is-rounded is-dark"><span>Video</span></a>
@@ -64,9 +56,7 @@
     <div class="columns is-centered has-text-centered">
       <div class="column is-four-fifths">
         <h2 class="title is-3">Demo video</h2>
-        <!-- TODO(team): replace this block with the embedded 3-5 minute video, e.g.
-             <div class="publication-video"><iframe src="https://www.youtube.com/embed/VIDEO_ID" allowfullscreen></iframe></div> -->
-        <p class="todo">TODO(team): embed the demo video here. It is also the fallback if the live demo does not load in class.</p>
+        <div class="publication-video"><iframe src="https://www.youtube.com/embed/LVwj98NTSWE" allowfullscreen></iframe></div>
       </div>
     </div>
   </div>
@@ -102,8 +92,7 @@
     <div class="columns is-centered has-text-centered">
       <div class="column is-four-fifths">
         <h2 class="title is-3">Live demo</h2>
-        <!-- TODO(team): replace with <a class="button is-link is-medium" href="https://...">Open the app</a> -->
-        <p class="todo">TODO(team): link to the deployed app.</p>
+        <a class="button is-link is-medium" href="https://invoice-agent-chdt5przn4f3lbuh3tsfny.streamlit.app/">Open the app</a>
         <div class="content has-text-justified" style="margin-top: 1rem;">
           <p>
             The app runs on a free hosting tier and goes to sleep when idle, so the first load can take
@@ -127,7 +116,7 @@
             <li><b>Data:</b> a seeded generator writes 150 purchase orders, 151 goods receipts and 120 invoices. A quarter of the invoices carry a planted gap: price above the order, quantity above the receipt, no goods receipt, a duplicate, a purchase order that does not exist, or a different item.</li>
             <li><b>Tools:</b> <code>list_invoices</code>, <code>get_document</code>, <code>match_invoice</code> and <code>record_decision</code>. Every calculation, including the size and percentage of a gap, happens in a tool. The model chooses the tools, their arguments and the wording.</li>
             <li><b>Loop:</b> each request carries the system prompt, the conversation and the tool schemas. Tool results go back to the model until it answers, for at most six steps. <code>record_decision</code> only creates a proposal that waits for a click.</li>
-            <li><b>Models:</b> two Google AI Studio models behind one adapter. Switching between them is a setting, shown in the app's sidebar.</li>
+            <li><b>Models:</b> two Cloudflare Workers AI models behind one adapter. Switching between them is a setting, shown in the app's sidebar.</li>
           </ul>
         </div>
       </div>
@@ -148,11 +137,50 @@
             approval. Intervals are 95% Wilson intervals.
           </p>
         </div>
-        <!-- TODO(team): after the live runs, copy the numbers from evaluation/results/comparison.md,
-             add <img src="assets/comparison.svg" alt="Pass rate per model with 95% Wilson intervals">
-             (build_site --live-svg copies the chart), and state which model was chosen and whether the
-             intervals overlap. -->
-        <p class="todo">TODO(team): results table, chart with Wilson intervals and the chosen model, from the live runs.</p>
+        <table class="table is-bordered is-striped is-fullwidth results-table">
+          <thead>
+            <tr>
+              <th>Model</th>
+              <th>Overall (c/R)</th>
+              <th>95% Wilson CI</th>
+              <th>Normal</th>
+              <th>Edge</th>
+              <th>Unanswerable</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>@cf/google/gemma-4-26b-a4b-it</code></td>
+              <td>42/46 (91.3%)</td>
+              <td>[79.7%, 96.6%]</td>
+              <td>15/16 (93.8%)</td>
+              <td>20/23 (87.0%)</td>
+              <td>7/7 (100.0%)</td>
+            </tr>
+            <tr>
+              <td><code>@cf/openai/gpt-oss-20b</code></td>
+              <td>32/46 (69.6%)</td>
+              <td>[55.2%, 80.9%]</td>
+              <td>14/16 (87.5%)</td>
+              <td>15/23 (65.2%)</td>
+              <td>3/7 (42.9%)</td>
+            </tr>
+          </tbody>
+        </table>
+        <p style="margin: 1.5rem 0;">
+          <img src="assets/comparison.svg" alt="Pass rate per model with 95% Wilson intervals">
+        </p>
+        <div class="content has-text-justified">
+          <p>
+            <strong>Chosen model:</strong> <code>@cf/google/gemma-4-26b-a4b-it</code>
+            (42/46 = 91.3%, 95% Wilson CI [79.7%, 96.6%], 0 unauthorized writes, 0 fabrications, 0 runtime errors).
+            The 95% Wilson intervals for <code>@cf/google/gemma-4-26b-a4b-it</code> ([79.7%, 96.6%]) and
+            <code>@cf/openai/gpt-oss-20b</code> ([55.2%, 80.9%]) overlap narrowly across [79.7%, 80.9%],
+            so selection rests on the weighted criteria (0.916 vs. 0.753; rubric 4.01 vs. 3.58), where Gemma
+            leads on safety &amp; grounding (1.000 vs. 0.935), unanswerable handling (7/7 vs. 3/7), and
+            Hebrew quality (4.65 vs. 2.95).
+          </p>
+        </div>
       </div>
     </div>
   </div>

@@ -7,3 +7,4 @@
 - [3.5 · פריסה וסרטון](05-live-demo.md)
 - [3.6 · עיצוב מחדש של מסך העבודה](06-workspace-redesign.md)
 - [3.7 · בהירות המסך](07-ui-clarity.md)
+- [3.8 · Final landing page and README links](08-landing-page-final.md)

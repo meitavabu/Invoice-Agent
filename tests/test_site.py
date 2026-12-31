@@ -42,8 +42,11 @@ class ProjectSiteTests(unittest.TestCase):
         ):
             self.assertIn(token, html_text, f"Missing required site token: {token}")
         # Nothing from the superseded Groq run may appear on the page.
-        for stale in ("gpt-oss", "Groq", "33/33"):
+        for stale in ("openai/gpt-oss-120b", "Groq", "33/33"):
             self.assertNotIn(stale, html_text)
+        # Both evaluated Cloudflare Workers AI models must be listed.
+        for model_id in ("@cf/google/gemma-4-26b-a4b-it", "@cf/openai/gpt-oss-20b"):
+            self.assertIn(model_id, html_text)
 
     def test_build_site_assets_raises_when_live_svg_is_missing(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:

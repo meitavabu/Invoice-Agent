@@ -5,6 +5,7 @@ its purchase order and goods receipt, explains every gap with the expected and a
 value, shows the three documents side by side, recommends approve, hold or reject, and
 records a decision only after the accountant clicks a button. The interface is in Hebrew.
 
+- [Landing page](https://meitavabu.github.io/Invoice-Agent/) · [Live demo](https://invoice-agent-chdt5przn4f3lbuh3tsfny.streamlit.app/)
 - [Report](docs/report.md) · [Report (PDF)](report.pdf) · [Report (HE PDF)](report_he.pdf) · [Landing page source](site/)
 - [Contract and matching rules](contracts/README.md) · [Task specs per epic](docs/README.md)
 - [Evaluation: how it is run and what is measured](evaluation/results/README.md)

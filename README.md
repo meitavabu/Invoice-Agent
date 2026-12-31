@@ -5,7 +5,7 @@ its purchase order and goods receipt, explains every gap with the expected and a
 value, shows the three documents side by side, recommends approve, hold or reject, and
 records a decision only after the accountant clicks a button. The interface is in Hebrew.
 
-- [Report](docs/report.md) · [Report (PDF)](report.pdf) · [Landing page source](site/)
+- [Report](docs/report.md) · [Report (PDF)](report.pdf) · [Report (HE PDF)](report_he.pdf) · [Landing page source](site/)
 - [Contract and matching rules](contracts/README.md) · [Task specs per epic](docs/README.md)
 - [Evaluation: how it is run and what is measured](evaluation/results/README.md)
 
@@ -25,14 +25,14 @@ Everything above runs offline, without a key.
 
 ## Key and models
 
-The agent uses two Google AI Studio models through its OpenAI-compatible endpoint:
-`gemini-3-flash-preview` (default) and `gemini-3.5-flash-lite` (comparison). Both can be
-changed with `PRIMARY_MODEL` and `COMPARISON_MODEL`; see
+The agent uses two Cloudflare Workers AI models through its OpenAI-compatible endpoint:
+`@cf/google/gemma-4-26b-a4b-it` (default/selected) and `@cf/openai/gpt-oss-20b` (comparison).
+Both can be changed with `PRIMARY_MODEL` and `COMPARISON_MODEL`; see
 [model-selection.md](docs/epic-2-agent/model-selection.md).
 
-1. Create a key in [Google AI Studio](https://aistudio.google.com/apikey).
-2. Copy `.env.example` to `.env` (gitignored) and set `GEMINI_API_KEY=...`.
-   In a deployment, put `GEMINI_API_KEY` in the platform's Secrets instead.
+1. Create a Workers AI API token in [Cloudflare Dashboard](https://dash.cloudflare.com/).
+2. Copy `.env.example` to `.env` (gitignored) and set `CF_API_TOKEN=...`.
+   In a deployment, put `CF_API_TOKEN` in the platform's Secrets instead.
 3. Check that both models answer and call a tool (one request each):
    `uv run python -m agent.check_models`
 
@@ -40,11 +40,12 @@ Environment variables:
 
 | Name | Required | Meaning |
 |---|---|---|
-| `GEMINI_API_KEY` | yes | Google AI Studio key |
+| `CF_API_TOKEN` | yes | Cloudflare Workers AI token (default provider) |
 | `PRIMARY_MODEL`, `COMPARISON_MODEL` | no | the two model IDs shown in the app |
 | `AGENT_TODAY` | no | the date the agent treats as today (default: 2026-12-03, the data's scenario date) |
 | `INVOICE_AGENT_MODE=fixture` | no | run the UI on three sample invoices without a model |
-| `GROQ_API_KEY`, `API_ENDPOINT` | no | alternative provider, used only when no Gemini key is set |
+| `GEMINI_API_KEY`, `GROQ_API_KEY` | no | optional fallback providers (Google AI Studio, then Groq), used only when `CF_API_TOKEN` is unset |
+| `API_ENDPOINT` | no | optional override for the OpenAI-compatible chat completions endpoint |
 
 Never commit `.env` or `.streamlit/secrets.toml`. The key is loaded as `SecretStr` and
 is never printed.
@@ -58,7 +59,7 @@ uv run streamlit run ui/app.py
 Without a key the app stops with a message saying which variable to set.
 
 Deploying on Streamlit Community Cloud: main file `ui/app.py`, Python 3.13, and
-`GEMINI_API_KEY = "..."` in the app's Secrets. On the free tier the app sleeps when
+`CF_API_TOKEN = "..."` in the app's Secrets. On the free tier the app sleeps when
 idle, so the first load can take tens of seconds.
 
 ## Evaluation
@@ -72,15 +73,15 @@ uv run python -m evaluation.build_cases --check        # cases.json matches the 
 uv run python -m evaluation.runner --mode oracle       # every case is passable (no key)
 uv run python -m evaluation.runner --mode demo-checks  # the checkers catch wrong answers
 
-uv run python -m evaluation.runner --mode live --model-id gemini-3-flash-preview \
-  --delay-seconds 15 --output evaluation/results/gemini-3-flash-preview.jsonl
-uv run python -m evaluation.runner --mode live --model-id gemini-3.5-flash-lite \
-  --delay-seconds 15 --output evaluation/results/gemini-3.5-flash-lite.jsonl
+uv run python -m evaluation.runner --mode live --model-id @cf/google/gemma-4-26b-a4b-it \
+  --delay-seconds 1 --output evaluation/results/gemma-4-26b-a4b-it.jsonl
+uv run python -m evaluation.runner --mode live --model-id @cf/openai/gpt-oss-20b \
+  --delay-seconds 1 --output evaluation/results/gpt-oss-20b.jsonl
 uv run python -m evaluation.summarize \
-  --runs evaluation/results/gemini-3-flash-preview.jsonl \
-  --runs evaluation/results/gemini-3.5-flash-lite.jsonl \
+  --runs evaluation/results/gemma-4-26b-a4b-it.jsonl \
+  --runs evaluation/results/gpt-oss-20b.jsonl \
   --output-dir evaluation/results \
-  --quota-daily <per day> --quota-rpm <per minute> --quota-date <YYYY-MM-DD checked>
+  --quota-daily 300 --quota-rpm 300 --quota-date 2026-12-22
 
 uv run python -m evaluation.build_report   # docs/report.md -> report.pdf
 uv run python -m evaluation.build_site --live-svg evaluation/results/comparison.svg

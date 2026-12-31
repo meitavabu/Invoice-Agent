@@ -68,6 +68,16 @@ class FinalTextTests(unittest.TestCase):
         self.assertIn("Today is 2026-12-03 (Thursday)", prompt)
         self.assertNotIn("{", prompt)
 
+    def test_prompt_pins_the_hebrew_word_for_hold(self) -> None:
+        prompt = build_system_prompt(date(2026, 12, 3))
+        self.assertIn('hold is "להשהות" / "השהיה"', prompt)
+        self.assertIn('Never write "להחזיק"', prompt)
+
+    def test_prompt_pins_the_hebrew_word_for_blocked(self) -> None:
+        prompt = build_system_prompt(date(2026, 12, 3))
+        self.assertIn('status "blocked" is "סותרת"', prompt)
+        self.assertIn('Never write "חסומה"', prompt)
+
 
 class LiveTurnTests(unittest.TestCase):
     def _app(self, responses: list, tmp_dir: str, **settings_kwargs):

@@ -439,6 +439,8 @@ class ApprovalCoordinator:
                     if action_record is not None and action_record.status == "pending":
                         action_record.status = "superseded"
                 new_state = self._allocate_session()
+                # A new conversation keeps the decisions already recorded.
+                new_state.decisions = [item.model_copy(deep=True) for item in session.decisions]
 
             return self._cache(
                 session,

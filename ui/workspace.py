@@ -153,7 +153,12 @@ class FixtureApp:
     def reset_session(self, args: Command) -> Result[Session]:
         self._sessions.discard(args.session_id)
         self._pending_by_session.pop(args.session_id, None)
-        return self.new_session(Empty())
+        carried = self._decisions_by_session.pop(args.session_id, [])
+        res = self.new_session(Empty())
+        if res.ok:
+            # A new conversation keeps the decisions already recorded.
+            self._decisions_by_session[res.data.session_id] = list(carried)
+        return res
 
     def list_models(self, args: Empty) -> Result[list[ModelOption]]:
         return Success(ok=True, data=list(self._models))
@@ -225,13 +230,13 @@ class FixtureApp:
         match = _INV_ID_PATTERN.search(args.message)
         if match:
             inv_id = match.group(1).upper()
-        elif "חסומ" in args.message or "blocked" in args.message.casefold():
+        elif "חסומ" in args.message or "סותר" in args.message or "blocked" in args.message.casefold():
             blocked_rows = [r for r in self._rows if r.status == "blocked"]
             ids = ", ".join(r.inv_id for r in blocked_rows)
             text = (
-                f"החשבוניות החסומות כרגע הן: {ids}."
+                f"החשבוניות הסותרות כרגע הן: {ids}."
                 if blocked_rows
-                else "אין חשבוניות חסומות כרגע."
+                else "אין חשבוניות סותרות כרגע."
             )
             return Success(
                 ok=True,

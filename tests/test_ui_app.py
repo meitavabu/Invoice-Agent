@@ -205,7 +205,7 @@ class WorkspaceAppTests(unittest.TestCase):
             self.assertFalse(at.exception)
             html = _html(at)
             # status, both gaps with tool-computed differences, and the three documents
-            self.assertIn("חסומה", html)
+            self.assertIn("סותרת", html)
             self.assertIn("+0.50 ₪ (+5%)", html)
             self.assertIn("+20 (+25%)", html)
             for doc_id in ("PO-003", "GR-003", "INV-003"):

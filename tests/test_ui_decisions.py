@@ -19,6 +19,7 @@ from ui.workspace import (
     FixtureApp,
     init_workspace,
     select_invoice,
+    send_question,
     start_new_conversation,
 )
 
@@ -194,6 +195,33 @@ class DecisionsUnitTests(unittest.TestCase):
         )
         self.assertFalse(stale.ok)
         self.assertEqual("stale_action", stale.error.code)
+
+    def test_new_conversation_clears_chat_but_keeps_decisions(self) -> None:
+        app = _SpyDecisionApp()
+        state = init_workspace(app)
+        send_question(app, state, "בדוק את INV-2")
+        self.assertTrue(state.messages)
+        select_invoice(state, "INV-2")
+        self.assertTrue(propose_decision(app, state, "INV-2", "hold", "חויבו 100 והתקבלו 80").ok)
+        confirmed = resolve_pending_decision(app, state, "confirm")
+        assert confirmed is not None and confirmed.ok
+        old_session = state.session_id
+
+        reset_res = start_new_conversation(app, state)
+
+        self.assertTrue(reset_res.ok)
+        self.assertNotEqual(old_session, state.session_id)
+        self.assertEqual([], state.messages)
+        self.assertIsNone(state.selected_inv_id)
+        decisions = fetch_decisions(app, state.session_id)
+        self.assertTrue(decisions.ok)
+        self.assertEqual(["INV-2"], [d.inv_id for d in decisions.data])
+
+    def test_fresh_app_starts_without_decisions(self) -> None:
+        # A page load builds a new App, so decisions start empty.
+        app = _SpyDecisionApp()
+        state = init_workspace(app)
+        self.assertEqual([], fetch_decisions(app, state.session_id).data)
 
 if __name__ == "__main__":
     unittest.main()

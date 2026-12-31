@@ -66,7 +66,7 @@ from ui.workspace import (
 )
 
 ALL_STATUSES = "הכול"
-STATUS_FILTERS: dict[str, str | None] = {ALL_STATUSES: None, "חסומות": "blocked", "תואמות": "matched"}
+STATUS_FILTERS: dict[str, str | None] = {ALL_STATUSES: None, "סותרות": "blocked", "תואמות": "matched"}
 ALL_SUPPLIERS = "כל הספקים"
 MAX_MATCHES_SHOWN = 10
 
@@ -197,7 +197,7 @@ def _render_sidebar(app: App, state: WorkspaceState) -> None:
         st.divider()
         if isinstance(app, LiveApp):
             st.caption(f"ספק המודל: {app.provider_name}")
-            st.caption(f"התאריך של היום מבחינת הסוכן: {app.today.strftime('%d.%m.%Y')}")
+            st.caption(f"תאריך התרחיש (הנתונים הסינתטיים): {app.today.strftime('%d.%m.%Y')}")
             st.caption(
                 "הנתונים סינתטיים. בשכבה החינמית הטעינה הראשונה איטית, "
                 "ואחרי כמה שאלות ברצף ייתכן שתידרש המתנה של דקה."
@@ -209,7 +209,7 @@ def _render_sidebar(app: App, state: WorkspaceState) -> None:
 # --- invoice table ---------------------------------------------------------------
 
 def _status_style(value: str) -> str:
-    if value == "חסומה":
+    if value == "סותרת":
         return "background-color: #fde7e4; color: #a12a1d; font-weight: 600;"
     if value == "תואמת":
         return "background-color: #e3f4e8; color: #17643a; font-weight: 600;"
@@ -245,7 +245,7 @@ def _render_invoices_panel(state: WorkspaceState, rows: list[Row], decided: dict
     blocked = sum(1 for row in rows if row.status == "blocked")
     metric_cols = st.columns(4)
     metric_cols[0].metric("חשבוניות", len(rows))
-    metric_cols[1].metric("חסומות", blocked)
+    metric_cols[1].metric("סותרות", blocked)
     metric_cols[2].metric("תואמות", len(rows) - blocked)
     metric_cols[3].metric("הוחלטו", len(decided))
 
@@ -441,7 +441,7 @@ def _render_pending_card(app: App, state: WorkspaceState, rows_by_id: dict[str, 
         )
         if risky:
             st.warning(
-                f"החשבונית {pending.inv_id} חסומה ({issues_text(list(rows_by_id[pending.inv_id].issues))}). "
+                f"החשבונית {pending.inv_id} סותרת ({issues_text(list(rows_by_id[pending.inv_id].issues))}). "
                 "אישור שלה ירשום אותה כמאושרת למרות הפערים."
             )
         if state.queued:
@@ -472,7 +472,7 @@ def _render_pending_card(app: App, state: WorkspaceState, rows_by_id: dict[str, 
                     state.notice = f"נרשמו {count} החלטות."
                     st.rerun()
         elif state.queued and any_risky:
-            st.caption("בתור יש אישור של חשבונית חסומה, ולכן כל הצעה מאושרת בנפרד.")
+            st.caption("בתור יש אישור של חשבונית סותרת, ולכן כל הצעה מאושרת בנפרד.")
 
 
 def _render_queued_card(app: App, state: WorkspaceState) -> None:
@@ -520,7 +520,7 @@ def _render_selection_bar(state: WorkspaceState, rows: list[Row]) -> None:
     row = next((r for r in rows if r.inv_id == state.selected_inv_id), None)
     if row is None:
         return
-    status = "תואמת" if row.status == "matched" else f"חסומה · {issues_text(list(row.issues))}"
+    status = "תואמת" if row.status == "matched" else f"סותרת · {issues_text(list(row.issues))}"
     with st.container(border=True):
         cols = st.columns([5, 2, 2], vertical_alignment="center")
         cols[0].markdown(

@@ -35,7 +35,7 @@ _DOC_ORDER: tuple[DocType, ...] = ("po", "gr", "invoice")
 
 _STATUS_LABELS: dict[str, str] = {
     "matched": "תואמת",
-    "blocked": "חסומה",
+    "blocked": "סותרת",
 }
 
 _GAP_LABELS: dict[str, str] = {

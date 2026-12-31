@@ -314,6 +314,53 @@ class ApprovalTests(unittest.TestCase):
         self.assertEqual(1, len(session_decisions.data))
         self.assertEqual(pending.action_id, session_decisions.data[0].action_id)
 
+    def test_reset_carries_recorded_decisions_to_new_session(self):
+        store = InMemoryDecisionStore(valid_inv_ids={"INV-1", "INV-2"})
+        coordinator = ApprovalCoordinator(decision_store=store, settings=_settings())
+        s1 = coordinator.new_session().data.session_id
+        recorded = coordinator.propose(
+            Propose(
+                session_id=s1,
+                request_id="prop-1",
+                draft=Draft(inv_id="INV-2", decision="hold", reason="Billed 100 vs received 80"),
+            )
+        ).data
+        self.assertTrue(
+            coordinator.resolve(
+                Resolve(
+                    session_id=s1,
+                    request_id="confirm-1",
+                    action_id=recorded.action_id,
+                    choice="confirm",
+                )
+            ).ok
+        )
+        open_pending = coordinator.propose(
+            Propose(
+                session_id=s1,
+                request_id="prop-2",
+                draft=Draft(inv_id="INV-1", decision="approve", reason="Matched"),
+            )
+        ).data
+
+        s2 = coordinator.reset_session(Command(session_id=s1, request_id="reset-1")).data.session_id
+
+        listed = coordinator.list_decisions(Session(session_id=s2))
+        self.assertTrue(listed.ok)
+        self.assertEqual([recorded.action_id], [item.action_id for item in listed.data])
+        self.assertIsNone(coordinator.get_pending(s2))
+        stale = coordinator.resolve(
+            Resolve(
+                session_id=s2,
+                request_id="confirm-old",
+                action_id=open_pending.action_id,
+                choice="confirm",
+            )
+        )
+        self.assertFalse(stale.ok)
+        self.assertEqual("stale_action", stale.error.code)
+        self.assertEqual(1, len(store.list_decisions()))
+
     def test_concurrent_confirm_writes_single_decision(self):
         store = InMemoryDecisionStore(valid_inv_ids={"INV-2"})
         coordinator = ApprovalCoordinator(decision_store=store, settings=_settings())

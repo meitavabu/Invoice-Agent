@@ -125,7 +125,7 @@ class EvidenceTests(unittest.TestCase):
                     issues=["quantity_excess", "price_variance"], total_minor=105000)]
         table = build_rows_table(rows)
         self.assertEqual("INV-2", table[0]["חשבונית"])
-        self.assertEqual("חסומה", table[0]["סטטוס"])
+        self.assertEqual("סותרת", table[0]["סטטוס"])
         self.assertEqual("כמות, מחיר", table[0]["סיבה / החלטה"])
         self.assertEqual("1050.00 ₪", table[0]["סכום"])
         self.assertEqual("01.12.2026", table[0]["תאריך"])
@@ -160,7 +160,7 @@ class EvidenceTests(unittest.TestCase):
         entries = build_trace_entries(answer.trace)
         self.assertEqual("match_invoice", entries[0].tool)
         self.assertEqual({"inv_id": "INV-3"}, entries[0].args)
-        self.assertEqual("חסומה, 2 פערים", trace_result_summary(entries[0]))
+        self.assertEqual("סותרת, 2 פערים", trace_result_summary(entries[0]))
         self.assertEqual("המסמך נמצא", trace_result_summary(entries[1]))
 
 
